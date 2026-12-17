@@ -77,7 +77,7 @@ function messageText(message) {
 }
 
 function parseTrailers(message) {
-  const out = { builder: null, builderFamily: null, reviewer: null, reviewerFamily: null };
+  const out = { builder: null, builderFamily: null, builders: [], builderFamilies: [], unknownBuilders: [], reviewer: null, reviewerFamily: null };
   const text = messageText(message);
   if (!text) return out;
   for (const line of text.split(/\r?\n/)) {
@@ -87,6 +87,12 @@ function parseTrailers(message) {
     if (/^built-by$/i.test(m[1])) {
       out.builder = value;
       out.builderFamily = modelFamily(value);
+      if (!out.builders.includes(value)) out.builders.push(value);
+      if (out.builderFamily) {
+        if (!out.builderFamilies.includes(out.builderFamily)) out.builderFamilies.push(out.builderFamily);
+      } else if (!out.unknownBuilders.includes(value)) {
+        out.unknownBuilders.push(value);
+      }
     } else {
       out.reviewer = value;
       out.reviewerFamily = modelFamily(value);
@@ -113,16 +119,22 @@ function builderFromCommits(commits) {
   for (let i = 0; i < list.length; i += 1) {
     const t = parseTrailers(list[i] && list[i].message);
     if (t.builder) {
-      counts.set(t.builder, (counts.get(t.builder) || 0) + 1);
-      if (!firstSeen.has(t.builder)) firstSeen.set(t.builder, i);
-      if (!builders.includes(t.builder)) builders.push(t.builder);
-      if (t.builderFamily && !builderFamilies.includes(t.builderFamily)) {
-        builderFamilies.push(t.builderFamily);
+      // Count EVERY Built-by trailer in the commit message, not just the last
+      // one (2026-12-18 review): parseTrailers exposes all of them in
+      // t.builders, so a commit co-built by two models credits each.
+      const commitBuilders = (t.builders && t.builders.length ? t.builders : [t.builder])
+        .filter(Boolean);
+      for (const name of commitBuilders) {
+        counts.set(name, (counts.get(name) || 0) + 1);
+        if (!firstSeen.has(name)) firstSeen.set(name, i);
+        if (!builders.includes(name)) builders.push(name);
       }
-      // Any trailer whose family cannot be identified (unknown model with
-      // no explicit `(family: x)`) poisons the PR identity: callers fail
-      // closed even when a known family dominates the other commits.
-      if (!t.builderFamily && !unknownBuilder) unknownBuilder = t.builder;
+      for (const family of (t.builderFamilies || (t.builderFamily ? [t.builderFamily] : []))) {
+        if (!builderFamilies.includes(family)) builderFamilies.push(family);
+      }
+      for (const name of (t.unknownBuilders || (!t.builderFamily ? [t.builder] : []))) {
+        if (name && !unknownBuilder) unknownBuilder = name;
+      }
     }
   }
   let builder = null;

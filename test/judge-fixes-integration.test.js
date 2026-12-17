@@ -97,7 +97,7 @@ const { runCrossReview, MAX_ATTEMPTS_PER_SHA } = require('../src/core');
 
 test('first review: attempts=1, inline comment posted, comment before inline before store', async () => {
   const rec = await runCrossReview({ workspaceUuid: 'ws', repoUuid: 'repo-uuid', prId: 7, forgeChat: forgeChatStub });
-  assert.equal(rec.verdict, 'APPROVE');
+  assert.equal(rec.verdict, 'REQUEST_CHANGES', 'major finding must override an inconsistent provider APPROVE');
   assert.equal(rec.forgeReview.verdict, 'APPROVE', 'pass 2 Forge review ran');
   assert.equal(rec.forgeReview.reviewerFamily, 'anthropic-claude');
   assert.equal(forgeCalls, 1);

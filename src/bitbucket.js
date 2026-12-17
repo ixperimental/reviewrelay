@@ -185,13 +185,29 @@ async function resolveRepo(workspaceRef, repoRef, prId, client) {
  * exists this returns null and callers must fail closed.
  */
 async function currentUserRepoPermission(workspaceRef, repoRef, client) {
+  if (!workspaceRef || !repoRef) return null;
   const userClient = client || (api && typeof api.asUser === 'function' ? api.asUser() : null);
   if (!userClient) return null;
-  const repo = await bbJson(
-    route`/2.0/repositories/${workspaceRef}/${repoRef}`,
-    'getRepoForPermission',
-    userClient
-  );
+  const candidates = repoPathCandidates(workspaceRef, repoRef);
+  let repo = null;
+  let lastErr = null;
+  for (const c of candidates) {
+    try {
+      repo = await bbJson(
+        route`/2.0/repositories/${c.workspace}/${c.repo}`,
+        'getRepoForPermission',
+        userClient
+      );
+      break;
+    } catch (e) {
+      lastErr = e;
+      if (!(e.status === 404 || e.status === 403)) throw e;
+    }
+  }
+  if (!repo) {
+    if (lastErr) throw lastErr;
+    return null;
+  }
   const fullName = (repo && repo.full_name) || '';
   if (!fullName || !fullName.includes('/')) return null;
   // q must go through the route template unencoded — route URI-encodes each
@@ -203,7 +219,7 @@ async function currentUserRepoPermission(workspaceRef, repoRef, client) {
     userClient
   );
   const values = (page && page.values) || [];
-  const match = values.find((v) => v && v.repository && v.repository.full_name === fullName) || values[0];
+  const match = values.find((v) => v && v.repository && v.repository.full_name === fullName);
   return (match && match.permission) || null;
 }
 

@@ -13,21 +13,24 @@ the one declared in the commits' `Built-by:` trailers. (PRs with no trailer
 are human-authored and exempt by explicit policy; a trailer whose family is
 unknown must declare it — see below — or the review fails closed.)
 
-### Why not just use Rovo / Copilot / CodeRabbit?
+### Why ReviewRelay?
 
-Those tools review code well — **opaquely**. Atlassian describes Rovo Dev as
-powered by *"frontier AI models"* via *"LLM providers"*: no model name, no
-version, no per-request disclosure, no picker. So even a careful customer
-**cannot prove** the reviewer was independent of the builder — and independent
-review is a *policy* claim, not a code-quality claim.
+Code-review tools can provide useful findings. ReviewRelay addresses a
+different requirement: enforcing and recording a cross-family reviewer for
+PRs whose commits declare an AI builder. The app selects from its configured
+reviewer chain, checks the served model family when the provider returns it,
+and records the model and request ID where available. This README describes
+ReviewRelay's behavior; it does not assess other products' internal model
+routing or disclosure practices.
 
-ReviewRelay is that policy/audit layer on top of any reviewer:
+ReviewRelay provides this policy and audit layer:
 
 - builder family is **declared** (`Built-by:` trailer; unknown models must
   declare `(family: <name>)` or fail closed), reviewer family is
   **chosen by the app** — both are recorded in the verdict + PR comment,
-  and the served model's family is re-derived from the provider response
-  (a mismatch discards that candidate);
+  and external providers' returned model families are checked against the
+  requested family (a mismatch discards that candidate; Forge LLM's pinned
+  model is an exception because its response has no served-model identifier);
 - same-family review is refused **in code** (before any API call);
 - the merge gate blocks until a **fresh, head-SHA-matching, cross-family
   APPROVE** exists — push new code and the old verdict no longer counts;
@@ -61,7 +64,11 @@ explicit `(family: …)` declaration. Adoption is one line — see
    OpenRouter `:free` families (Gemma, GLM, Nemotron, Flint) → Mistral
    Codestral (direct API) → **Forge LLMs Claude Sonnet 5.5** (Atlassian-hosted
    last resort via `@forge/llm` — no provider key, usage billed to the app
-   developer per token, reached only when the free pool is unavailable).
+   developer per token, reached only when enabled and the free pool is
+   unavailable). External providers that return the served model are checked
+   against the requested family. Forge LLM does not return a served-model
+   identifier, so that path records the pinned requested Claude model rather
+   than independently verifying a served-model name.
    **The Forge LLM API is disabled by default** (owner decision 2026-12-15):
    the dedicated pass returns a disclosed placeholder verdict with no API call
    or billing, and the primary chain skips the Forge candidate entirely.
@@ -96,22 +103,19 @@ explicit `(family: …)` declaration. Adoption is one line — see
    token-guarded webtrigger `?action=policy&mode=warn`, or the
    `REVIEWRELAY_POLICY` app variable as the default.
 
-## Bonuses: Best Agents leads on paper, MCP secondary — both documented honestly
+## Bonus eligibility and verified availability
 
-The manifest declares the surfaces the bonus criteria name: a `rovo:agent`
-(**ReviewRelay Reviewer**, Best Agents) and `rovo:mcp` tools (Best app with
-Atlassian MCP). **Verified limitation (2026-12-15):** on this Bitbucket-only
-(workspace-scoped) install, the agent surface is not reachable by users —
-the agent does not appear in the Jira Rovo picker. **MCP exposure is now
-live (2026-12-17):** the `rovo:mcp` tools are served externally via the
-companion Jira app and verified from an external MCP client (see the MCP
-tools section below). The verified judge-facing primary paths are the
-Bitbucket PR action and merge check. The companion Jira app was prototyped
-and proven end-to-end on developer-managed paired installs
-(sibling prototype `reviewrelay-jira` in the project repo; see
-[`docs/PATH-B-JIRA-COMPANION-PLAN.md`](docs/PATH-B-JIRA-COMPANION-PLAN.md) §12)
-but is **not** part of the submission: its fixed webtrigger URL is bound to
-one installation and would 404 on a judge’s own installs.
+The manifest declares a `rovo:agent` (**ReviewRelay Reviewer**) and `rovo:mcp`
+tools, making those modules eligible for the corresponding bonus criteria.
+Their availability differs by install. The Bitbucket-only app's agent does not
+appear in the Jira Rovo picker. MCP was verified through a separate Jira
+companion app on a developer-managed paired install, but that companion is
+**not part of the submission** and its fixed webtrigger URL is tied to that
+install. Judges should not expect the MCP tools to work from a fresh install
+of this submission. The demonstrable judge paths are the Bitbucket PR action
+and merge check. See the MCP section below and
+[`docs/PATH-B-JIRA-COMPANION-PLAN.md`](docs/PATH-B-JIRA-COMPANION-PLAN.md) §12
+for the companion prototype details.
 
 ## Rovo agent (`rovo:agent`, Best Agents bonus path)
 
@@ -131,7 +135,7 @@ the actions themselves are invocation-ready (declared outputs, `asUser`
 client) for whichever surfacing Atlassian enables first (Global Apps /
 Connected-apps exposure for Bitbucket installs).
 
-## MCP tools (`rovo:mcp`, secondary bonus path)
+## MCP tools (`rovo:mcp`, Atlassian MCP bonus path)
 
 | Tool | Purpose |
 |---|---|
@@ -139,13 +143,16 @@ Connected-apps exposure for Bitbucket installs).
 | `request-cross-review` | Run the review, post comment, store + return verdict |
 | `get-review-verdict` | Latest stored verdict for a PR |
 
-Endpoint (site-admin exposure enabled 2026-12-17 on the dev site; tools are
-served by the Path-B Jira companion app, which proxies to this app):
+Developer-managed companion endpoint (site-admin exposure enabled 2026-12-17;
+the companion proxies to this app). It is tied to that paired install and is
+not a working endpoint for a judge's fresh install:
 `https://mcp.atlassian.com/forge/5d0df47a-c58f-418c-9961-40ca734f0f29`
 
-Verified live 2026-12-17 from VS Code Copilot (agent mode): `get-pr-context`
-returned real PR context and `request-cross-review` ran a full APPROVE review
-(mistral builder → zhipu-glm reviewer) with the PR comment posted.
+Verified live 2026-12-17 from VS Code Copilot (agent mode) on the developer
+install: `get-pr-context` returned real PR context and `request-cross-review`
+ran a full APPROVE review (mistral builder → zhipu-glm reviewer) with the PR
+comment posted. This verifies the companion prototype, not MCP availability
+on a judge's fresh install.
 
 ## Modal layout
 
@@ -178,24 +185,41 @@ open a PR whose commits carry `Built-by: codestral-latest (Mistral Vibe)` ->
 PR `...` menu -> **Request cross-family review**. No keys or configuration
 needed — reviewer providers are preconfigured in the prod app.
 
-## Setup (Day-1 gate)
+## Developer setup for a fresh clone
+
+These steps create and deploy your own Forge app. Judges installing the
+submission app should use the install link above; they do not need to clone,
+register, or configure provider keys.
 
 ```bash
-npm install                 # installs @forge/cli 16.1.0 (pinned) + @forge/api + @forge/llm
-npx forge login             # Atlassian account (owner step)
-npx forge register          # creates app.id in manifest.yml (replaces placeholder)
-forge variables set OPENROUTER_API_KEY <key>   # app-level secret, never commit it
-npx forge deploy
-npx forge install           # onto your Bitbucket/Jira dev site
+npm ci
+npx forge login
 ```
 
-Then: workspace admin enables **Custom merge checks**, and optionally marks
-*Cross-family review* as Required on the test repo.
+The checked-in `manifest.yml` already has an app ID. To deploy a separate
+app you own, register that app and update the manifest ID as Forge directs;
+do not register again when deploying the existing app. Configure provider
+keys as Forge app variables before deploying. `OPENROUTER_API_KEY` is needed
+for the OpenRouter reviewers; `MISTRAL_API_KEY` is optional and enables the
+direct Mistral candidate.
+
+```bash
+forge variables set OPENROUTER_API_KEY <key>
+# Optional:
+forge variables set MISTRAL_API_KEY <key>
+npx forge deploy
+npx forge install           # install into a Bitbucket workspace
+```
+
+The app is Bitbucket-scoped and installs into a **Bitbucket workspace**, not a
+Jira site. To demonstrate merge blocking, a workspace admin must enable
+**Custom merge checks**; marking *Cross-family review* as Required on the test
+repo also requires the applicable Bitbucket plan.
 
 ## Tests
 
 ```bash
-npm test                    # node --test — 129 tests (trailers incl. explicit-family fail-closed,
+npm test                    # node --test — 131 tests (trailers incl. explicit-family fail-closed,
                             # family enforcement, served-model verification, chunking/aggregation,
                             # JSON verdicts, gate policy + merge-check handler, attempt caps,
                             # inline anchors, MCP/webtrigger tiers, Forge-only pass, placeholder,
@@ -207,7 +231,8 @@ npx @forge/cli@16.1.0 lint  # manifest + code lint (clean)
 
 - The OpenRouter key lives only in Forge app variables (owner-configured in
   prod; judges install the app and configure nothing).
-- No identifiers, hostnames, or personal paths are committed.
+- No provider secrets, customer data, or personal paths are committed. The
+  repository does include the Forge app ID and the configured MCP endpoint.
 - Diffs are reviewed in per-file chunks (≤60k chars each) with complete
   coverage; an incomplete review stores no verdict. 402/429/5xx responses —
   and served-model family mismatches — fall back through the configured

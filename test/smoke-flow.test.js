@@ -253,6 +253,18 @@ test('parseReviewJson: finding lines are positive integers or null', () => {
   assert.deepEqual(p.findings.map((f) => f.line), [4, null, 5, null, null]);
 });
 
+test('parseReviewJson: critical or major findings override provider APPROVE', () => {
+  for (const severity of ['critical', 'major']) {
+    const parsed = parseReviewJson(jsonReview('APPROVE', 'looks good', [
+      { severity, problem: 'Blocking defect' },
+    ], []));
+    assert.equal(parsed.verdict, 'REQUEST_CHANGES');
+  }
+  assert.equal(parseReviewJson(jsonReview('APPROVE', 'minor only', [
+    { severity: 'minor', problem: 'Small issue' },
+  ], [])).verdict, 'APPROVE');
+});
+
 test('cleanInline escapes brackets, collapses newlines, caps length', () => {
   const out = cleanInline('[evil](https://x.example)\n`code`', 100);
   assert.ok(out.includes('\\[evil]'));

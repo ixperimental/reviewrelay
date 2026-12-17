@@ -4,13 +4,14 @@
 > draft. Internal owner checklist is at the bottom — do not paste that part
 > into Devpost.
 >
-> **Bonus targeting (locked 2026-12-15, corrected same day): claim Best
-> Agents (primary) + Best app with Atlassian MCP (secondary) on
-> manifest-module eligibility (`rovo:agent` / `rovo:mcp` declared), with the
-> verified limitation stated plainly: on Bitbucket-only installs neither
-> surface is reachable by users (agent absent from the Rovo picker, MCP
-> exposure not enableable) — the PR action + merge gate are the demonstrable
-> surfaces. One submission can win at most one bonus prize.**
+> **Bonus targeting: the manifest declares `rovo:agent` and `rovo:mcp`, making
+> the app eligible for Best Agents and Best app with Atlassian MCP. On the
+> Bitbucket-only install, the agent does not appear in the Jira Rovo picker.
+> MCP was verified only through a separate Jira companion on a
+> developer-managed paired install; that companion is not part of this
+> submission, and its fixed endpoint is not usable from a judge's fresh
+> install. The judge-facing demo paths are the Bitbucket PR action and merge
+> check. One submission can win at most one bonus prize.**
 
 ---
 
@@ -20,8 +21,7 @@
 
 **Category:** Apps for Software Teams
 
-**Bonus prizes claimed:** Best Agents (primary) · Best app with Atlassian
-MCP (secondary)
+**Bonus prizes claimed:** Best Agents · Best app with Atlassian MCP
 
 ### The problem
 
@@ -116,31 +116,31 @@ works without it.
    picker for "ReviewRelay". **On this Bitbucket-only install expect no
    match** (verified live 2026-12-15 on one-atlas-ogci: picker search and
    Browse agents both return nothing) — the `rovo:agent` module is declared
-   and lint-clean, but a workspace-scoped Bitbucket install cannot surface
-   in Jira Rovo Chat. On a site that surfaces Bitbucket-installed Forge
-   agents, opening **ReviewRelay Reviewer** and asking "Review this pull
-   request" (with explicit workspace/repo/PR IDs) would call
-   `get-pr-context`, then `request-cross-review`, enforcing the same
-   family rule. Same root cause as MCP below.
-9. MCP check (secondary): connect any MCP client to the Jira companion's
+    and lint-clean, but a workspace-scoped Bitbucket install cannot surface
+    in Jira Rovo Chat. The Jira companion below does not make this agent
+    available on a judge's fresh install.
+9. Optional MCP check (developer-managed companion only): if you have access
+    to the paired Jira companion install, connect an MCP client to its
    endpoint `https://mcp.atlassian.com/forge/5d0df47a-c58f-418c-9961-40ca734f0f29`
-   (tools were enabled by the site admin 2026-12-17), then call
-   `get-pr-context` / `request-cross-review`. **Verified live 2026-12-17**
-   from VS Code Copilot (agent mode): real PR context plus a full APPROVE
-   review (mistral builder → zhipu-glm reviewer, PR comment posted).
+    (enabled by the site admin 2026-12-17), then call `get-pr-context` /
+    `request-cross-review`. This endpoint is bound to that install and is not
+    part of the submission; judges should skip this step if they only have
+    their fresh install. **Verified live 2026-12-17** from VS Code Copilot
+    (agent mode): real PR context plus a full APPROVE review (mistral builder
+    → zhipu-glm reviewer, PR comment posted).
 
 ### Known limitations
 
 - Bitbucket-only install (workspace scopes can't mix with Jira site
   scopes in one app), so the Bitbucket app itself has no Jira/Rovo/MCP
-  presence. **Resolved by the Path-B Jira companion app
-  (`5d0df47a-…`, installed on the dev site): its tools surface to Rovo
-  Studio agents and external MCP clients and proxy to the Bitbucket app's
-  webtrigger. Verified live 2026-12-17 from VS Code Copilot: full
-  APPROVE review through the MCP endpoint.** The Rovo agent surface of
-  the Bitbucket app remains untestable from Jira Rovo Chat (same scope
-  split); the PR action + merge gate are verified end-to-end on the
-  judge install.
+  presence. A separate Path-B Jira companion prototype (`5d0df47a-…`,
+  installed on the developer site) exposes tools to Rovo Studio agents and
+  external MCP clients and proxies to the Bitbucket app's webtrigger. It was
+  verified live 2026-12-17 from VS Code Copilot, but it is not part of this
+  submission and its fixed endpoint is not available on a judge's fresh
+  install. The Bitbucket app's Rovo agent remains untestable from Jira Rovo
+  Chat; the PR action + merge gate are verified end-to-end on the judge
+  install.
 - The demo PR's trailer and planted bug are simulated (disclosed) — the
   mechanics under test (family enforcement, SHA-bound gate) are the real
   product paths.
@@ -194,6 +194,6 @@ works without it.
       ends (Feb 3)** — restoring it in December can re-block `:free`
       endpoints during the judging window (see CODEGEIST-RULES-FORUM-REVIEW §4),
       per `docs/control/TASKS.md` T-003 notes.
-- [ ] Devpost form: category Software Teams; bonus = Best Agents (lead),
-      Best app with Atlassian MCP (secondary); paste the text above;
+- [ ] Devpost form: category Software Teams; claim Best Agents and Best app
+       with Atlassian MCP; paste the text above;
       confirm install link + public video link resolve logged-out.

@@ -147,8 +147,13 @@ function parseReviewJson(content) {
   const risks = (Array.isArray(parsed.risks) ? parsed.risks.slice(0, TEXT_CAPS.risks) : [])
     .map((r) => cleanInline(r, TEXT_CAPS.risk))
     .filter(Boolean);
+  // The provider is not authoritative about whether its own findings block.
+  // Never let an APPROVE pass the gate alongside a critical/major finding.
+  const safeVerdict = findings.some((f) => f.severity === 'critical' || f.severity === 'major')
+    ? 'REQUEST_CHANGES'
+    : verdict;
   return {
-    verdict,
+    verdict: safeVerdict,
     summary: parsed.summary ? cleanInline(parsed.summary, TEXT_CAPS.summary) : '',
     findings,
     risks,
@@ -400,18 +405,19 @@ async function runReview({ apiKeys, apiKey, diff, builder, reviewer, fetchImpl, 
     err.status = e && e.name === 'AbortError' ? 503 : undefined;
     throw err;
   }
-  if (timer) clearTimeout(timer);
-
   let text;
   try {
     text = await response.text();
   } catch (e) {
+    if (timer) clearTimeout(timer);
+    const timedOut = e && e.name === 'AbortError';
     const err = new Error(`${provider} response body read failed: ${(e && e.message) || e}`);
-    err.code = 'network_error';
+    err.code = timedOut ? 'timeout' : 'network_error';
     err.status = 503;
     err.provider = provider;
     throw err;
   }
+  if (timer) clearTimeout(timer);
   let parsed;
   try { parsed = JSON.parse(text); } catch { parsed = null; }
 
@@ -689,12 +695,15 @@ function aggregateReviews(reviews) {
     err.status = 502;
     throw err;
   }
-  const verdict = list.some((r) => r.verdict === 'REQUEST_CHANGES') ? 'REQUEST_CHANGES' : 'APPROVE';
   const findings = list
     .flatMap((r) => r.findings || [])
     .slice()
     .sort((a, b) => (SEVERITY_RANK[a.severity] ?? 2) - (SEVERITY_RANK[b.severity] ?? 2))
     .slice(0, TEXT_CAPS.findings);
+  const verdict = list.some((r) => r.verdict === 'REQUEST_CHANGES')
+    || findings.some((f) => f.severity === 'critical' || f.severity === 'major')
+    ? 'REQUEST_CHANGES'
+    : 'APPROVE';
   const risks = [...new Set(list.flatMap((r) => r.risks || []))].slice(0, TEXT_CAPS.risks);
   const summary = capText(list.map((r) => r.summary).filter(Boolean).join(' '), TEXT_CAPS.summary);
   const models = [...new Set(list.map((r) => r.actualModel || r.model).filter(Boolean))];

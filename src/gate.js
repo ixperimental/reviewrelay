@@ -139,7 +139,7 @@ async function getPolicyInfo(req) {
     const p = (req && req.payload) || {};
     const workspaceRef = p.workspaceUuid || c.workspaceUuid;
     const repoRef = p.repoUuid || p.repositoryUuid || c.repoUuid;
-    const prId = p.prId != null ? Number(p.prId) : c.prId;
+    const prId = normalizePrId(p.prId != null ? p.prId : c.prId);
     if (!workspaceRef || !repoRef || !prId) {
       return { applicable: false, mode: resolvePolicyMode(null), message: 'Missing PR context.' };
     }
@@ -212,20 +212,32 @@ function parseForce(v) {
   return v === true || v === 'true' || v === '1';
 }
 
+// (2026-12-18 review) prId must be a positive integer. Number() alone lets
+// '-1' or '1.5' through the `!prId` truthiness checks and into Bitbucket API
+// calls; anything malformed normalizes to null so callers fail closed with
+// their existing missing-context errors.
+function normalizePrId(raw) {
+  const n = raw != null ? Number(raw) : null;
+  return n != null && Number.isInteger(n) && n > 0 ? n : null;
+}
+
 function withTimeout(promise, ms, label) {
-  return Promise.race([
-    promise,
-    new Promise((_, reject) => {
-      const t = setTimeout(() => {
-        const err = new Error(`${label} timed out after ${ms}ms`);
-        err.code = 'timeout';
-        err.status = 503;
-        reject(err);
-      }, ms);
-      // Do not keep the process alive solely for this timer.
-      if (t && typeof t.unref === 'function') t.unref();
-    }),
-  ]);
+  let t;
+  const guard = new Promise((_, reject) => {
+    t = setTimeout(() => {
+      const err = new Error(`${label} timed out after ${ms}ms`);
+      err.code = 'timeout';
+      err.status = 503;
+      reject(err);
+    }, ms);
+    // Do not keep the process alive solely for this timer.
+    if (t && typeof t.unref === 'function') t.unref();
+  });
+  // Clear the timer as soon as the wrapped promise settles, so warm Forge
+  // containers do not accumulate dangling 24s/52s timers (2026-12-18 review).
+  return Promise.race([promise, guard]).finally(() => {
+    if (t) clearTimeout(t);
+  });
 }
 
 async function runReview(req) {
@@ -235,7 +247,7 @@ async function runReview(req) {
     const p = (req && req.payload) || {};
     const workspaceUuid = p.workspaceUuid || c.workspaceUuid;
     const repoUuid = p.repoUuid || p.repositoryUuid || c.repoUuid;
-    const prId = p.prId != null ? Number(p.prId) : c.prId;
+    const prId = normalizePrId(p.prId != null ? p.prId : c.prId);
     if (!repoUuid || !prId) {
       return {
         success: false,
@@ -302,7 +314,7 @@ async function setPolicyModeResolver(req) {
     const p = (req && req.payload) || {};
     const workspaceRef = p.workspaceUuid || c.workspaceUuid;
     const repoRef = p.repoUuid || p.repositoryUuid || c.repoUuid;
-    const prId = p.prId != null ? Number(p.prId) : c.prId;
+    const prId = normalizePrId(p.prId != null ? p.prId : c.prId);
     const modeInput = String(p.mode || '').trim().toLowerCase();
     if (!repoRef) {
       return { success: false, error: 'Missing repository context.' };
@@ -349,7 +361,7 @@ async function runForgeOnly(req) {
     const p = (req && req.payload) || {};
     const workspaceUuid = p.workspaceUuid || c.workspaceUuid;
     const repoUuid = p.repoUuid || p.repositoryUuid || c.repoUuid;
-    const prId = p.prId != null ? Number(p.prId) : c.prId;
+    const prId = normalizePrId(p.prId != null ? p.prId : c.prId);
     if (!repoUuid || !prId) {
       return {
         success: false,
@@ -552,6 +564,14 @@ async function webtriggerHandler(event) {
   const repoUuid = body.repoUuid || body.repositoryUuid || query.repoUuid || query.repositoryUuid || null;
   const prIdRaw = body.prId != null ? body.prId : body.pullRequestId != null ? body.pullRequestId : query.prId;
   const prId = prIdRaw != null ? Number(prIdRaw) : null;
+  // (2026-12-18 review) A malformed prId must never reach Bitbucket API
+  // calls — fail closed with 400 instead of passing '-1' or '1.5' through.
+  if (prIdRaw != null && (!Number.isInteger(prId) || prId <= 0)) {
+    return jsonResponse(400, {
+      error: `invalid prId "${prIdRaw}" (expected a positive integer)`,
+      code: 'invalid_pr_id',
+    });
+  }
   try {
     if (action === 'policy' || action === 'get-policy' || action === 'set-policy') {
       if (!workspaceUuid || !repoUuid) {
@@ -678,4 +698,4 @@ async function webtriggerHandler(event) {
   }
 }
 
-module.exports = { resolverHandler, mergeCheckHandler, webtriggerHandler, extractContext, parseWorkspaceSlugFromLocation, parseForce, webtriggerToken, setPolicyModeResolver, tokenTierFor, tokenMatches, COMPANION_ACTIONS };
+module.exports = { resolverHandler, mergeCheckHandler, webtriggerHandler, extractContext, parseWorkspaceSlugFromLocation, parseForce, webtriggerToken, setPolicyModeResolver, tokenTierFor, tokenMatches, COMPANION_ACTIONS, withTimeout };

@@ -35,7 +35,13 @@ function mcpContext(input) {
   return {
     workspaceUuid: p.workspaceUuid,
     repoUuid: p.repoUuid,
-    prId: p.prId != null ? Number(p.prId) : null,
+    // (2026-12-18 review) Malformed prIds (-1, 1.5, 'abc') normalize to null
+    // so handlers fail closed with their missing-context error instead of
+    // reaching Bitbucket API calls.
+    prId: (function () {
+      const n = p.prId != null ? Number(p.prId) : null;
+      return n != null && Number.isInteger(n) && n > 0 ? n : null;
+    })(),
     force: p.force === true || p.force === 'true' || p.force === '1',
   };
 }

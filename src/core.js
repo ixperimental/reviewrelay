@@ -8,6 +8,15 @@
  */
 
 const api = require('@forge/api');
+const { kvs } = require('@forge/kvs');
+// Storage split (2026-12-18 review): @forge/kvs is used ONLY for the review
+// lock, which needs its atomic FAIL_IF_EXISTS conditional write that the
+// legacy api.storage surface does not offer. All other verdict/policy/
+// history reads and writes use api.storage; both APIs hit the same hosted
+// Forge KVS, so keys are interchangeable across the two call styles.
+// Node-only unit tests have no Forge storage runtime. Keep their lock state
+// process-local; deployed Forge invocations always use atomic hosted KVS.
+const localReviewLocks = new Map();
 const { builderFromCommits, isCrossFamily } = require('./trailers');
 const {
   reviewWithFallback, pickReviewer, cleanInline, chunkDiff, aggregateReviews, runReview,
@@ -112,35 +121,48 @@ async function getForgeAttemptsForSha(workspaceUuid, repoUuid, prId, headSha, ex
   return existing && existing.headSha === headSha ? (storedAttemptCount(existing.attempts) || 1) : 0;
 }
 
-// Best-effort in-flight review lease (Forge KVS has no atomic compare-and-set):
-// set + read-back token check narrows the concurrent double-run window; a
-// second run for the same PR/head/kind is refused (409 review_in_progress)
-// instead of burning duplicate provider quota. Released in a finally block;
-// crashed runs expire after the TTL.
+// Atomic in-flight review lease: FAIL_IF_EXISTS makes acquisition a single
+// conditional KVS write, so concurrent runs cannot both own the same lease.
+// Crashed runs expire after the TTL.
 const REVIEW_LOCK_TTL_MS = 120000;
 function reviewLockKey(_workspaceUuid, repoUuid, prId, headSha, kind = 'primary') {
-  return `review-lock:${bb.unwrap(repoUuid)}:${prId}:${kind}:${headSha || 'nohead'}`;
+  return `review-lock-v2:${bb.unwrap(repoUuid)}:${prId}:${kind}:${headSha || 'nohead'}`;
 }
 async function acquireReviewLock(workspaceUuid, repoUuid, prId, headSha, kind = 'primary') {
   if (!headSha) return { acquired: true, key: null, token: null };
   const key = reviewLockKey(workspaceUuid, repoUuid, prId, headSha, kind);
   const now = Date.now();
-  const current = await api.storage.get(key);
-  if (current && current.token && Number(current.expiresAt) > now) {
-    return { acquired: false, key, token: null };
-  }
   const token = `${now}-${Math.random().toString(36).slice(2)}`;
-  await api.storage.set(key, { token, expiresAt: now + REVIEW_LOCK_TTL_MS, createdAt: new Date(now).toISOString() });
-  const verify = await api.storage.get(key);
-  if (!verify || verify.token !== token) return { acquired: false, key, token: null };
-  return { acquired: true, key, token };
+  if (typeof global.__forge_fetch__ !== 'function') {
+    const current = localReviewLocks.get(key);
+    if (current && current.expiresAt > now) return { acquired: false, key, token: null };
+    localReviewLocks.set(key, { token, expiresAt: now + REVIEW_LOCK_TTL_MS });
+    return { acquired: true, key, token };
+  }
+  try {
+    await kvs.set(key, { token, createdAt: new Date(now).toISOString() }, {
+      keyPolicy: 'FAIL_IF_EXISTS',
+      ttl: { unit: 'SECONDS', value: Math.ceil(REVIEW_LOCK_TTL_MS / 1000) },
+    });
+    return { acquired: true, key, token };
+  } catch (e) {
+    if (e && e.responseDetails && e.responseDetails.status === 409) {
+      return { acquired: false, key, token: null };
+    }
+    throw e;
+  }
 }
 async function releaseReviewLock(lock) {
   if (!lock || !lock.acquired || !lock.key) return;
   try {
-    const current = await api.storage.get(lock.key);
+    if (typeof global.__forge_fetch__ !== 'function') {
+      const current = localReviewLocks.get(lock.key);
+      if (current && current.token === lock.token) localReviewLocks.delete(lock.key);
+      return;
+    }
+    const current = await kvs.get(lock.key);
     if (current && current.token === lock.token) {
-      await api.storage.set(lock.key, { token: null, expiresAt: 0, releasedAt: new Date().toISOString() });
+      await kvs.delete(lock.key);
     }
   } catch { /* lease expires on its own */ }
 }
@@ -439,10 +461,20 @@ async function runForgeOnly({ workspaceUuid, repoUuid, prId, force = false, time
     throw attemptLimitError(headSha);
   }
 
-  const lock = await acquireReviewLock(canonicalRepoUuid, prId, headSha, 'forge');
+  const lock = await acquireReviewLock(wsSeg, canonicalRepoUuid, prId, headSha, 'forge');
   if (!lock.acquired) throw reviewInProgressError(prId, headSha, 'forge');
   try {
   const diffRaw = await bb.getPullRequestDiff(wsSeg, repoSeg, prId, bitbucketClient);
+  // (2026-12-18 review) An empty diff has nothing to review: fail closed with
+  // a clear error instead of spending an LLM call on an empty chunk (an
+  // LLM-free synthetic verdict could never pass the gate anyway — it would
+  // carry no reviewer family).
+  if (!String(diffRaw).trim()) {
+    const err = new Error('Nothing to review: the PR diff is empty (no changes between source and destination).');
+    err.code = 'empty_diff';
+    err.status = 400;
+    throw err;
+  }
   const chunks = chunkDiff(String(diffRaw), MAX_DIFF_CHARS);
   const deadlineMs = runDeadlineMs ? runDeadlineMs - FORGE_TAIL_RESERVE_MS : null;
   const reviews = [];
@@ -609,7 +641,7 @@ async function runCrossReview({ workspaceUuid, repoUuid, prId, force = false, ti
   // In-flight lease: a concurrent run for the same PR/head is refused with
   // 409 instead of issuing duplicate billed provider calls. Released in
   // finally below (normal return or failure); stale leases expire by TTL.
-  const lock = await acquireReviewLock(canonicalRepoUuid, prId, headSha, 'primary');
+  const lock = await acquireReviewLock(wsSeg, canonicalRepoUuid, prId, headSha, 'primary');
   if (!lock.acquired) throw reviewInProgressError(prId, headSha, 'primary');
   try {
 
@@ -630,6 +662,16 @@ async function runCrossReview({ workspaceUuid, repoUuid, prId, force = false, ti
   // (incomplete) and no verdict is stored. Legacy records written by the
   // old slice-only build carry diffTruncated=true and the gate blocks them.
   const diffText = String(diffRaw);
+  // (2026-12-18 review) An empty diff has nothing to review: fail closed with
+  // a clear error instead of spending an LLM call on an empty chunk (an
+  // LLM-free synthetic verdict could never pass the gate anyway — it would
+  // carry no reviewer family).
+  if (!diffText.trim()) {
+    const err = new Error('Nothing to review: the PR diff is empty (no changes between source and destination).');
+    err.code = 'empty_diff';
+    err.status = 400;
+    throw err;
+  }
   const chunks = chunkDiff(diffText, MAX_DIFF_CHARS);
   const chunksDeadlineMs = runDeadlineMs ? runDeadlineMs - RUN_TAIL_RESERVE_MS : null;
   const chunkReviews = [];
@@ -769,6 +811,7 @@ async function runCrossReview({ workspaceUuid, repoUuid, prId, force = false, ti
       if (anchored.length >= 5) break;
     }
     for (const { finding: f, path, line } of anchored) {
+      if (runDeadlineMs && runDeadlineMs - Date.now() <= 1500) break;
       try {
         await bb.postInlinePullRequestComment(
           wsSeg, repoSeg, prId,
