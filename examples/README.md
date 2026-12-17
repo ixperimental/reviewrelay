@@ -1,0 +1,34 @@
+# Examples
+
+## Bitbucket Pipelines auto-trigger — `bitbucket-pipelines.yml`
+
+Copy `bitbucket-pipelines.yml` to the root of a target repo (e.g. the demo repo
+`one-atlas-ogci/reviewrelay-test`) to auto-run the cross-family review on every
+PR push, via the token-guarded Forge webtrigger (`src/gate.js` → `webtriggerHandler`).
+
+Setup (owner, once per target repo):
+
+1. In the Forge app (development env), make sure these app variables are set:
+   `OPENROUTER_API_KEY`, `REVIEWRELAY_TRIGGER_TOKEN`
+   (`forge variables set ...` — never commit values; see HANDOVER §7).
+2. Get the webtrigger URL for key `reviewrelay-run-review` (shown by
+   `forge deploy` output / Developer Console).
+3. In the target repo: **Repository settings → Repository variables** — add as
+   *secured* variables:
+   - `REVIEWRELAY_TRIGGER_TOKEN` = same value as the Forge app variable
+   - `REVIEWRELAY_WEBTRIGGER_URL` = the URL from step 2
+4. Commit the copied `bitbucket-pipelines.yml` to the target repo and push a
+   PR branch — the pipeline should post a ReviewRelay comment.
+
+Behavior:
+
+- Runs only on pull-request pipelines (`BITBUCKET_PR_ID` present); otherwise skips.
+- **Policy guard:** if the repo policy is `off`, it skips entirely.
+- **Dedupe:** if a verdict already exists for the current head SHA
+  (`BITBUCKET_COMMIT`), it skips — no duplicate comments/quota burn on re-runs.
+- **Cost cap:** the diff sent to the reviewer is capped server-side
+  (`MAX_DIFF_CHARS` in `../src/core.js`).
+
+This is the pre-hackathon stand-in for a native PR trigger. Post-hackathon,
+Forge consumer events (pullrequest created/updated) would replace it
+(see the app backlog in `../docs/JUDGE-RUNBOOK.md` → post-hackathon path).

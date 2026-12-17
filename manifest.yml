@@ -1,0 +1,369 @@
+modules:
+  # Shared function declarations (current Forge schema: functions live under modules.function).
+  function:
+    - key: resolver-fn
+      handler: index.resolverHandler
+    - key: merge-check-fn
+      handler: index.mergeCheckHandler
+    - key: ctx-fn
+      handler: index.getPrContextHandler
+    - key: review-fn
+      handler: index.requestCrossReviewHandler
+    - key: verdict-fn
+      handler: index.getReviewVerdictHandler
+    - key: webtrigger-fn
+      handler: index.webtriggerHandler
+
+  # Forge LLMs (Atlassian-hosted Claude via @forge/llm): last-resort reviewer
+  # candidate in src/reviewer.js chain. No provider key needed; usage is
+  # billed to the app developer per token (no free allowance) and reached
+  # only when every OpenRouter/Mistral candidate is unavailable. Adding
+  # this module is a major version upgrade (admin re-approval on upgrade).
+  llm:
+    - key: llm-app
+      model:
+        - claude
+
+  # Manual entry point: "..." menu on a Bitbucket PR -> UI Kit latest modal.
+  # render:native + resource (src/frontend/index.jsx, @forge/react) +
+  # resolver (resolver-fn: getReviewContext/runReview). The legacy
+  # @forge/ui (UI Kit 1) function-rendered modal and the v7.1.0 Custom UI
+  # resource form both blanked with ZERO function invocations in this
+  # workspace (major 7, logs empty) — Bitbucket no longer invokes the
+  # deprecated UI Kit 1 surface, so this uses the supported form.
+  bitbucket:repoPullRequestAction:
+    - key: reviewrelay-pr-action
+      title: Request cross-family review
+      render: native
+      resource: main-resource
+      resolver:
+        function: resolver-fn
+
+  # NOTE: bitbucket:repoPullRequestOverviewPanel was tried (v8.10–v8.12) and
+  # removed: Bitbucket rendered the panel shell but never executed the
+  # frontend in this workspace (zero invocations, blank body, no errors).
+  # Audit evidence lives in the PR comment + MCP verdict instead.
+
+  # Automatic gate: runs on code-pushed; blocks merge until a fresh cross-family
+  # verdict exists in app storage for this PR.
+  bitbucket:mergeCheck:
+    - key: reviewrelay-merge-check
+      name: Cross-family review
+      triggers:
+        - on-code-pushed
+      function: merge-check-fn
+
+  # Actions backing the MCP tools (each maps to a function above).
+  action:
+    - key: get-pr-context
+      name: Get PR context
+      function: ctx-fn
+      actionVerb: GET
+      description: >-
+        Fetch a Bitbucket pull request's title, branches, builder identity
+        (from Built-by commit trailers), builder model family, and the
+        suggested cross-family reviewer.
+      inputs:
+        workspaceUuid:
+          title: Workspace UUID
+          type: string
+          required: true
+          description: Bitbucket workspace UUID (without braces).
+        repoUuid:
+          title: Repository UUID
+          type: string
+          required: true
+          description: Repository UUID (without braces).
+        prId:
+          title: Pull request ID
+          type: number
+          required: true
+          description: Numeric pull request ID.
+      outputs:
+        pullRequestId:
+          description: Numeric pull request ID.
+          nullable: false
+          type: integer
+        title:
+          description: Pull request title.
+          nullable: true
+          type: string
+        headSha:
+          description: Head commit SHA of the PR source branch.
+          nullable: true
+          type: string
+        sourceBranch:
+          description: Source branch name.
+          nullable: true
+          type: string
+        destinationBranch:
+          description: Destination branch name.
+          nullable: true
+          type: string
+        builder:
+          description: Declared builder identity from the Built-by trailer, if any.
+          nullable: true
+          type: string
+        builderFamily:
+          description: Model family of the declared builder, if identifiable.
+          nullable: true
+          type: string
+        trailerPresent:
+          description: Whether any Built-by trailer is present in the PR commits.
+          nullable: false
+          type: boolean
+        builderFamilyKnown:
+          description: Whether every Built-by trailer family is identifiable.
+          nullable: false
+          type: boolean
+      outputContext:
+        entityName: PullRequest
+        outputType: OBJECT
+        outputDomain: bitbucket
+    - key: request-cross-review
+      name: Request cross review
+      function: review-fn
+      actionVerb: CREATE
+      description: >-
+        Run a cross-family review: refuses same-family review against every
+        builder family in the PR (fail closed), posts findings as a PR
+        comment, stores and returns the verdict. Fresh head-SHA verdicts
+        are cached unless force is true.
+      inputs:
+        workspaceUuid:
+          title: Workspace UUID
+          type: string
+          required: true
+          description: Bitbucket workspace UUID (without braces).
+        repoUuid:
+          title: Repository UUID
+          type: string
+          required: true
+          description: Repository UUID (without braces).
+        prId:
+          title: Pull request ID
+          type: number
+          required: true
+          description: Numeric pull request ID.
+        force:
+          title: Force re-review
+          type: boolean
+          required: false
+          description: >-
+            When true, bypass the fresh-verdict cache for this head SHA and
+            run a new review. Defaults to false (cached verdict returned).
+      outputs:
+        pullRequestId:
+          description: Numeric pull request ID.
+          nullable: false
+          type: integer
+        verdict:
+          description: Review verdict, APPROVE or REQUEST_CHANGES.
+          nullable: true
+          type: string
+        headSha:
+          description: Head commit SHA the verdict applies to.
+          nullable: true
+          type: string
+        builderFamily:
+          description: Model family of the declared builder.
+          nullable: true
+          type: string
+        reviewerModel:
+          description: Actual reviewer model served by the provider.
+          nullable: true
+          type: string
+        reviewerFamily:
+          description: Model family of the reviewer (always differs from builder).
+          nullable: true
+          type: string
+        diffTruncated:
+          description: Whether the review ran under the legacy slice-only truncation (always false for chunked reviews).
+          nullable: false
+          type: boolean
+        cached:
+          description: Whether a previously stored verdict for this head was returned without a new review.
+          nullable: false
+          type: boolean
+        attemptLimitReached:
+          description: Whether the per-head attempt cap (3) returned the stored verdict without a new review.
+          nullable: false
+          type: boolean
+        policyMode:
+          description: Repository policy mode recorded with the verdict (block, warn, or off).
+          nullable: true
+          type: string
+      outputContext:
+        entityName: Review
+        outputType: OBJECT
+        outputDomain: bitbucket
+    - key: get-review-verdict
+      name: Get review verdict
+      function: verdict-fn
+      actionVerb: GET
+      description: >-
+        Return the latest stored cross-family review verdict for a pull
+        request (builder/reviewer families, verdict, timestamp), if any.
+      inputs:
+        workspaceUuid:
+          title: Workspace UUID
+          type: string
+          required: true
+          description: Bitbucket workspace UUID (without braces).
+        repoUuid:
+          title: Repository UUID
+          type: string
+          required: true
+          description: Repository UUID (without braces).
+        prId:
+          title: Pull request ID
+          type: number
+          required: true
+          description: Numeric pull request ID.
+      outputs:
+        pullRequestId:
+          description: Numeric pull request ID.
+          nullable: false
+          type: integer
+        verdict:
+          description: Latest stored verdict, or null when no review exists yet.
+          nullable: true
+          type: string
+        headSha:
+          description: Head commit SHA the stored verdict applies to.
+          nullable: true
+          type: string
+        builderFamily:
+          description: Model family of the declared builder.
+          nullable: true
+          type: string
+        reviewerModel:
+          description: Actual reviewer model recorded for the verdict.
+          nullable: true
+          type: string
+        reviewerFamily:
+          description: Model family of the reviewer.
+          nullable: true
+          type: string
+        diffTruncated:
+          description: Whether the stored verdict ran under legacy slice-only truncation.
+          nullable: false
+          type: boolean
+        policyMode:
+          description: Repository policy mode recorded with the verdict.
+          nullable: true
+          type: string
+        message:
+          description: Human-readable message when no verdict exists yet.
+          nullable: true
+          type: string
+      outputContext:
+        entityName: Review
+        outputType: OBJECT
+        outputDomain: bitbucket
+
+  # Reusable cross-family review playbook as a rovo:skill (Preview): the same
+  # SKILL.md shipped in-repo, packaged for Rovo agents and Studio agents.
+  rovo:skill:
+    - key: reviewrelay-cross-review
+      source:
+        dir: skills/reviewrelay-cross-review
+      dependencies:
+        tools:
+          - get-pr-context
+          - request-cross-review
+          - get-review-verdict
+
+  # Rovo agent surface (Codegeist dev site is Rovo-enabled): lets users chat with
+  # ReviewRelay in Rovo and invoke the same actions. The Bitbucket PR action and
+  # merge check remain the primary review flow; this agent must not claim to be
+  # Mistral/Muse — it delegates to request-cross-review, which enforces families.
+  rovo:agent:
+    - key: reviewrelay-agent
+      name: ReviewRelay Reviewer
+      description: Cross-family Bitbucket PR reviewer for declared AI-built PRs.
+      prompt: |-
+        You are ReviewRelay, a cross-family pull-request reviewer.
+        Use get-pr-context first to identify the PR builder from Built-by trailers.
+        Then use request-cross-review to run the review. Never review your own
+        builder family: the action filters every builder family in the PR and
+        fails closed on unknown builders. Unknown model families must be
+        declared in the trailer as `(family: <name>)`.
+        Use get-review-verdict to report the stored verdict. Be concise; list
+        findings by severity with file/line when available.
+      conversationStarters:
+        - Review this pull request
+        - Get PR context for this pull request
+        - Show the latest review verdict
+      actions:
+        - get-pr-context
+        - request-cross-review
+        - get-review-verdict
+      skills:
+        - reviewrelay-cross-review
+
+  # Headless trigger (token-guarded via REVIEWRELAY_TRIGGER_TOKEN): demo/testing
+  # fallback and the Bitbucket Pipelines auto-trigger (see
+  # examples/bitbucket-pipelines.yml). The PR-action modal above is the primary
+  # manual path; this remains for automation and scripted demo runs.
+  webtrigger:
+    - key: reviewrelay-run-review
+      function: webtrigger-fn
+      urlFormat: v2
+      response:
+        type: dynamic
+
+  # MCP bonus: expose actions as tools for Rovo Studio + external MCP clients.
+  rovo:mcp:
+    - key: reviewrelay-mcp
+      name: ReviewRelay
+      tools:
+        - get-pr-context
+        - request-cross-review
+        - get-review-verdict
+
+app:
+  id: ari:cloud:ecosystem::app/6ecf192a-7e99-4c2b-ac8b-400e3177a352
+  runtime:
+    name: nodejs26.x
+  # Required for apps defining rovo:mcp (enforced for deployments from 2027-01-05).
+  # tag <= 8 chars, description <= 100 chars, combined keywords <= 50 chars.
+  rovo:
+    tag: reviewrl
+    description: "Cross-family PR review: different-family reviewer for every Bitbucket PR."
+    keywords:
+      - cross-review
+      - bitbucket
+
+permissions:
+  # NOTE: Bitbucket scopes are workspace-scoped; Jira scopes are site-scoped and
+  # cannot be mixed in one app. Jira linking is a later milestone (separate install).
+  scopes:
+    - read:pullrequest:bitbucket
+    - write:pullrequest:bitbucket
+    - read:repository:bitbucket
+    # Needed to resolve workspace slug -> UUID (PR-action context has no workspace UUID).
+    - read:workspace:bitbucket
+    # Forge platform scope: authorizes KVS storage (api.storage.*) for the
+    # app principal; without it calls fail with "Request principal is not
+    # authorized to use storage resource".
+    - storage:app
+    # NOTE: read:chat:rovo (customer-built agents) is deliberately NOT declared
+    # here — deploy validation classifies it as a site scope and rejects
+    # workspace+site scope mixes ("Workspace scopes can not be used with
+    # site scopes", verified by lint 2026-12-15). That registration path
+    # requires a separate Jira-side app (see JUDGE-RUNBOOK limitations).
+  external:
+    fetch:
+      # Server-side function egress (reviewer calls). `client` covers
+      # browser/Custom UI fetch; functions need `backend` or the proxy
+      # rejects them ("URL not included in external fetch backend permissions").
+      backend:
+        - address: https://openrouter.ai
+        - address: https://api.mistral.ai
+      # No `client` egress: the browser frontend only invokes resolver
+      # functions; provider calls happen server-side in functions.
+
+resources:
+  - key: main-resource
+    path: src/frontend/index.jsx

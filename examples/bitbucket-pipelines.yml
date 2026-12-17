@@ -1,0 +1,67 @@
+# ReviewRelay — Pipelines auto-trigger (EXAMPLE: copy this file to the root of
+# the *target/demo* repo as `bitbucket-pipelines.yml`. Do NOT rely on it here:
+# this hub repo is not the demo repo, and the step no-ops without PR context.)
+#
+# How it works:
+#   On every PR pipeline run it asks the token-guarded Forge webtrigger to
+#   run the cross-family review for the current head, with two guards:
+#     1. policy `off` for this repo  -> skip (resp. warn/block still review)
+#     2. a verdict already stored for this exact head SHA -> skip (dedupe,
+#        so re-runs don't burn reviewer quota / spam comments)
+#   Diff size is capped server-side (MAX_DIFF_CHARS in src/core.js).
+#
+# Required *secured* repository variables (Repo settings -> Repository variables):
+#   REVIEWRELAY_TRIGGER_TOKEN   same value as the Forge app variable of that name
+#   REVIEWRELAY_WEBTRIGGER_URL  the webtrigger URL for key
+#                               `reviewrelay-run-review` (shown by `forge deploy`
+#                               / in the Developer Console for this app)
+# Slugs are passed as workspaceUuid/repoUuid — the webtrigger accepts slugs
+# (resolveRepo canonicalizes; see src/bitbucket.js). Never commit the token.
+image: debian:bookworm-slim
+
+pipelines:
+  pull-requests:
+    "**":
+      - step:
+          name: ReviewRelay cross-family review
+          script:
+            - apt-get update -qq && apt-get install -y -qq curl ca-certificates python3 >/dev/null
+            - |
+              set -eu
+              if [ -z "${BITBUCKET_PR_ID:-}" ]; then
+                echo "ReviewRelay: no PR context in this pipeline, skipping."
+                exit 0
+              fi
+              if [ -z "${REVIEWRELAY_TRIGGER_TOKEN:-}" ] || [ -z "${REVIEWRELAY_WEBTRIGGER_URL:-}" ]; then
+                echo "ReviewRelay: REVIEWRELAY_TRIGGER_TOKEN / REVIEWRELAY_WEBTRIGGER_URL repo variables not set, skipping."
+                exit 0
+              fi
+              WS="${BITBUCKET_WORKSPACE}"
+              REPO="${BITBUCKET_REPO_SLUG}"
+              COMMON="workspaceUuid=${WS}&repoUuid=${REPO}&prId=${BITBUCKET_PR_ID}"
+              HDR="X-ReviewRelay-Token: ${REVIEWRELAY_TRIGGER_TOKEN}"
+
+              # 1) Respect policy: `off` means never review.
+              policy=$(curl -fsS -H "$HDR" "${REVIEWRELAY_WEBTRIGGER_URL}?action=policy&${COMMON}")
+              mode=$(printf '%s' "$policy" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("mode",""))')
+              if [ "$mode" = "off" ]; then
+                echo "ReviewRelay: policy OFF for this repository, skipping."
+                exit 0
+              fi
+
+              # 2) Dedupe by head SHA: skip if this head was already reviewed.
+              verdict=$(curl -fsS -H "$HDR" "${REVIEWRELAY_WEBTRIGGER_URL}?action=verdict&${COMMON}")
+              existing=$(printf '%s' "$verdict" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("headSha") or "")')
+              if [ -n "$existing" ] && [ "$existing" = "${BITBUCKET_COMMIT:-}" ]; then
+                echo "ReviewRelay: head ${existing} already reviewed, skipping."
+                exit 0
+              fi
+
+              # 3) Run the cross-family review (posts PR comment + stores verdict;
+              #    the merge check then gates on the fresh head-SHA-bound APPROVE).
+              echo "ReviewRelay: requesting cross-family review for PR #${BITBUCKET_PR_ID} @ ${BITBUCKET_COMMIT:-unknown}..."
+              curl -fsS --max-time 180 -H "$HDR" -H "Content-Type: application/json" \
+                -d "{\"workspaceUuid\":\"${WS}\",\"repoUuid\":\"${REPO}\",\"prId\":${BITBUCKET_PR_ID}}" \
+                "${REVIEWRELAY_WEBTRIGGER_URL}?action=run-review"
+              echo ""
+              echo "ReviewRelay: review requested. See the PR for the verdict comment."

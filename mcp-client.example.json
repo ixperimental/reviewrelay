@@ -1,0 +1,8 @@
+{
+  "//": "Example MCP client config for ReviewRelay (Codegeist 2026, rovo:mcp bonus). NOTE: external MCP clients connect to the Path-B Jira companion app (reviewrelay-jira), NOT the Bitbucket app — Bitbucket-only installs cannot be exposed from site admin. Live-verified 2026-12-17 from VS Code Copilot: get-pr-context + request-cross-review on PR #2.",
+  "mcpServers": {
+    "reviewrelay": {
+      "url": "https://mcp.atlassian.com/forge/5d0df47a-c58f-418c-9961-40ca734f0f29"
+    }
+  }
+}

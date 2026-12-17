@@ -1,0 +1,71 @@
+﻿<#
+.SYNOPSIS
+  One-shot demo PR generator for the Bitbucket test repo (Day-1 gate / Day-8 video).
+  Creates a branch with a trailer-stamped commit, pushes it, and prints the
+  exact `bitbucket` CLI / web instructions to open the PR. Idempotent-ish:
+  if the branch exists locally it is reused.
+
+.NOTES
+  Prereqs (owner, browser): Bitbucket workspace + test repo exist (see REVIEWRELAY-PLAN.md),
+  and `forge install` has completed against that workspace.
+  Usage:
+    .\scripts\demo-pr.ps1 -RepoUrl https://bitbucket.org/<workspace>/<repo>.git
+  Demo pairing (see DEMO-SCRIPT.md):
+    Built-by: codestral-latest (Mistral Vibe)
+    Reviewed-by: Muse Ember 1.1 (different family; chain is Muse first,
+             Mistral second — same-family is always filtered out)
+  The fix commit (demo-fix.ps1) keeps the same Mistral builder trailer so the
+  re-review after the fix is also Muse-reviewed.
+#>
+[CmdletBinding()]
+param(
+  [Parameter(Mandatory = $true)][string]$RepoUrl,
+  [string]$WorkDir = (Join-Path $env:TEMP 'reviewrelay-demo-pr')
+)
+$ErrorActionPreference = 'Stop'
+# PS 5.1 + $ErrorActionPreference='Stop' turns native stderr text into errors.
+# Use this wrapper for git calls instead of raw redirection.
+function Invoke-Git {
+  param([Parameter(ValueFromRemainingArguments = $true)][string[]]$GitArgs)
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  & git @GitArgs
+  $code = $LASTEXITCODE
+  $ErrorActionPreference = $prev
+  if ($code -ne 0) { throw "git $($GitArgs -join ' ') failed with exit code $code" }
+}
+
+if (-not (Test-Path (Join-Path $WorkDir '.git'))) {
+  Invoke-Git clone $RepoUrl $WorkDir
+}
+Set-Location $WorkDir
+Invoke-Git switch main
+Invoke-Git switch -C demo/cross-review
+
+$content = @'
+export function add(a, b) {
+  // Demo bug injected for ReviewRelay video: off-by-one (should be a + b).
+  return a + b + 1;
+}
+
+export function greet(name) {
+  return `Hello, ${name}`;
+}
+'@
+Set-Content -LiteralPath '.\calc.js' -Value $content -Encoding UTF8
+
+Invoke-Git add calc.js
+Invoke-Git -c user.name=reviewrelay-demo -c user.email=owner@example.invalid commit -m @'
+feat: add calc helpers (demo)
+
+Built-by: codestral-latest (Mistral Vibe)
+'@
+
+Invoke-Git push -u origin demo/cross-review
+
+Write-Host ''
+Write-Host 'Branch pushed: demo/cross-review'
+Write-Host 'Next (browser): open the repo -> Pull requests -> Create pull request'
+Write-Host '  source: demo/cross-review  target: main'
+Write-Host 'Your repo URL:'; Write-Host $RepoUrl
+Write-Host 'Then on the PR page: ... menu -> "Request cross-family review"'

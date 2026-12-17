@@ -1,0 +1,24 @@
+{
+  "name": "reviewrelay",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ReviewRelay — cross-family PR review Forge app with Rovo MCP tools (Codegeist 2026, T-003)",
+  "main": "src/index.js",
+  "scripts": {
+    "test": "node --test test/",
+    "lint:manifest": "npx --yes @forge/cli@16.1.0 lint"
+  },
+  "dependencies": {
+    "@forge/api": "^5.0.0",
+    "@forge/bridge": "^5.17.0",
+    "@forge/llm": "^1.1.1",
+    "@forge/react": "^11.0.0",
+    "@forge/resolver": "^1.0.0"
+  },
+  "devDependencies": {
+    "@forge/cli": "16.1.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -1,0 +1,10 @@
+node_modules/
+.forge/
+.env
+*.log
+
+# Demo recording artifacts (Devpost/YouTube assets, never committed)
+video-raw.webm
+*.webm
+*.mp4
+*.mkv

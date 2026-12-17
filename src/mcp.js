@@ -1,0 +1,141 @@
+'use strict';
+
+/**
+ * Rovo MCP tool handlers (actions). MCP callers pass explicit identifiers;
+ * there is no Forge module context, so workspaceUuid/repoUuid/prId are inputs.
+ */
+
+const api = require('@forge/api');
+const { runCrossReview, getStoredVerdict, canonicalRepoUuidFor, buildPrContext } = require('./core');
+
+/**
+ * MCP/Rovo-action invocations run in the invoking user's context:
+ * asApp() is actively prevented for MCP-invoked actions (RFC-134), and
+ * asUser() keeps Bitbucket calls within the caller's own permissions.
+ * Guarded for unit-test stubs that provide no asUser.
+ */
+function userClient() {
+  return api && typeof api.asUser === 'function' ? api.asUser() : undefined;
+}
+
+/**
+ * Unwrap action inputs from either invocation shape:
+ *  - real Forge action invocation: handler(payload, context) — inputs are
+ *    the FIRST argument directly (verified live via Rovo agent 2026-12-15;
+ *    assuming a {payload} wrapper made every real invocation report
+ *    "fields are required").
+ *  - resolver-style {payload: {...}} (unit tests, older callers).
+ */
+function mcpContext(input) {
+  const wrapped = input && typeof input === 'object' ? input.payload : null;
+  const p = (wrapped && typeof wrapped === 'object'
+    && ('workspaceUuid' in wrapped || 'repoUuid' in wrapped || 'prId' in wrapped || 'force' in wrapped))
+    ? wrapped
+    : (input || {});
+  return {
+    workspaceUuid: p.workspaceUuid,
+    repoUuid: p.repoUuid,
+    prId: p.prId != null ? Number(p.prId) : null,
+    force: p.force === true || p.force === 'true' || p.force === '1',
+  };
+}
+
+// Forge action modules stop at 55s (verified 2026-12-14); stay inside it.
+const ACTION_TIMEOUT_MS = 52000;
+
+async function getPrContextHandler(req) {
+  const { workspaceUuid, repoUuid, prId } = mcpContext(req);
+  if (!workspaceUuid || !repoUuid || !prId) {
+    return { error: 'workspaceUuid, repoUuid and prId are required.' };
+  }
+  try {
+    return await buildPrContext({ workspaceUuid, repoUuid, prId, client: userClient() });
+  } catch (e) {
+    return { error: e.message, code: e.code || 'review_failed' };
+  }
+}
+
+async function requestCrossReviewHandler(req) {
+  const { workspaceUuid, repoUuid, prId, force } = mcpContext(req);
+  if (!workspaceUuid || !repoUuid || !prId) {
+    return { error: 'workspaceUuid, repoUuid and prId are required.' };
+  }
+  try {
+    const record = await runCrossReview({ workspaceUuid, repoUuid, prId, force, timeoutMs: ACTION_TIMEOUT_MS, bitbucketClient: userClient() });
+    return {
+      pullRequestId: prId,
+      verdict: record.verdict,
+      headSha: record.headSha || null,
+      builder: record.builder,
+      builderFamily: record.builderFamily,
+      builderFamilies: record.builderFamilies || null,
+      reviewerModel: record.reviewerModel,
+      reviewerRequestedModel: record.reviewerRequestedModel || null,
+      reviewerFamily: record.reviewerFamily,
+      reviewerProvider: record.reviewerProvider || null,
+      reviewerRequestId: record.reviewerRequestId || null,
+      diffTruncated: Boolean(record.diffTruncated),
+      diffChunks: record.diffChunks || 1,
+      diffComplete: record.diffComplete !== false,
+      attempts: record.attempts || null,
+      attemptLimitReached: Boolean(record.attemptLimitReached),
+      forgeVerdict: (record.forgeReview && record.forgeReview.verdict) || null,
+      forgeSkipped: Boolean(record.forgeReview && record.forgeReview.skipped),
+      forgeError: (record.forgeReview && record.forgeReview.error) || null,
+      forgePlaceholder: Boolean(record.forgeReview && record.forgeReview.placeholder),
+      inlinePosted: record.inlinePosted || 0,
+      cached: Boolean(record.cached),
+      policyMode: record.policyMode || null,
+      createdAt: record.createdAt,
+    };
+  } catch (e) {
+    return { error: e.message, code: e.code || 'review_failed' };
+  }
+}
+
+async function getReviewVerdictHandler(req) {
+  const { workspaceUuid, repoUuid, prId } = mcpContext(req);
+  if (!workspaceUuid || !repoUuid || !prId) {
+    return { error: 'workspaceUuid, repoUuid and prId are required.' };
+  }
+  let record;
+  try {
+    const canonicalRepo = await canonicalRepoUuidFor(workspaceUuid, repoUuid, prId, userClient());
+    record = await getStoredVerdict(workspaceUuid, canonicalRepo, prId);
+  } catch (e) {
+    return { error: e.message, code: e.code || 'review_failed' };
+  }
+  if (!record) return { pullRequestId: prId, verdict: null, message: 'No review recorded for this PR yet.' };
+  return {
+    pullRequestId: prId,
+    verdict: record.verdict,
+    headSha: record.headSha || null,
+    builder: record.builder,
+    builderFamily: record.builderFamily,
+    builderFamilies: record.builderFamilies || null,
+    reviewerModel: record.reviewerModel,
+    reviewerRequestedModel: record.reviewerRequestedModel || null,
+    reviewerFamily: record.reviewerFamily,
+    reviewerProvider: record.reviewerProvider || null,
+    reviewerRequestId: record.reviewerRequestId || null,
+    diffTruncated: Boolean(record.diffTruncated),
+    diffChunks: record.diffChunks || 1,
+    diffComplete: record.diffComplete !== false,
+    attempts: record.attempts || null,
+    inlinePosted: record.inlinePosted || 0,
+    forgeVerdict: (record.forgeReview && record.forgeReview.verdict) || null,
+    forgeSkipped: Boolean(record.forgeReview && record.forgeReview.skipped),
+    forgeError: (record.forgeReview && record.forgeReview.error) || null,
+    forgePlaceholder: Boolean(record.forgeReview && record.forgeReview.placeholder),
+    policyMode: record.policyMode || null,
+    createdAt: record.createdAt,
+  };
+}
+
+module.exports = {
+  getPrContextHandler,
+  requestCrossReviewHandler,
+  getReviewVerdictHandler,
+  mcpContext,
+  userClient,
+};
