@@ -91,7 +91,7 @@ test('runCrossReview: oversize diff chunked in full (no truncation), builder esc
   assert.ok(!lastFetchBody.messages[1].content.includes('[TRUNCATED:'), 'no slice-truncation marker under chunking');
   assert.ok(capturedComment.includes('\\[Mandola]'), 'builder link bracket escaped in comment');
   assert.ok(capturedComment.includes('**Diff:** reviewed in full in 2 chunk(s)'), 'chunked coverage disclosed in comment');
-  assert.ok(capturedComment.includes('Pass 2 of 3 — Forge LLM review (informational'), 'scorecard pass 2 section present');
+  assert.ok(capturedComment.includes('Pass 2 of 3 — Forge LLM review (Claude'), 'scorecard pass 2 section present');
   assert.ok(capturedComment.includes('Pass 3 of 3 — Rovo Code Reviewer (manual)'), 'scorecard pass 3 manual section present');
   const commentAt = order.indexOf('comment');
   const verdictAt = order.indexOf('store:verdict:repo-uuid:2');

@@ -341,7 +341,7 @@ test('runForgePass: skipped for Claude builders, reuses primary when primary fel
 
 test('scorecard sections: Forge ok/skipped/error and Rovo manual render honestly', () => {
   const ok = renderForgePassSection({ verdict: 'APPROVE', markdown: '## Verdict\nAPPROVE' }).join('\n');
-  assert.match(ok, /Pass 2 of 3 — Forge LLM review \(informational/);
+  assert.match(ok, /Pass 2 of 3 — Forge LLM review \(Claude/);
   assert.match(ok, /APPROVE/);
   const skip = renderForgePassSection({ skipped: true, reason: 'same-family [x](https://evil.example)' }).join('\n');
   assert.match(skip, /Skipped:/);

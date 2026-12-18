@@ -29,6 +29,7 @@ const {
   resolvePolicyMode,
   POLICY_MODES,
   getStoredVerdict,
+  getForgeVerdict,
   canonicalRepoUuidFor,
   canonicalPolicyRepo,
   buildPrContext,
@@ -473,15 +474,17 @@ async function mergeCheckHandler(event) {
     const resolved = await bb.resolveRepo(ws, repo, prId);
     const pr = resolved.pr;
     const canonicalRepo = resolved.repoUuid || bb.unwrap(repo);
-    const [commits, record] = await Promise.all([
+    const [commits, record, forgeRecord] = await Promise.all([
       bb.listPullRequestCommits(resolved.workspaceSlug, resolved.repoSlug, prId),
       getStoredVerdict(ws, canonicalRepo, prId),
+      getForgeVerdict(ws, canonicalRepo, prId),
     ]);
     const identity = builderFromCommits(commits);
     const currentHeadSha = bb.prHeadSha(pr) || (commits[0] && commits[0].hash) || null;
 
     const decision = evaluateGate({
       record,
+      forgeRecord,
       currentHeadSha,
       // Trailer presence (not family-known) decides applicability: an
       // unknown-family trailer is a declared AI PR and fails closed.

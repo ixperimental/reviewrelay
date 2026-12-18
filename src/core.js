@@ -246,7 +246,7 @@ function attemptLimitError(headSha) {
  * Legacy verdicts without headSha: treated as stale in block mode (fail closed),
  * so pre-upgrade records must be re-reviewed — intentional.
  */
-function evaluateGate({ record, currentHeadSha, hasAiTrailer, builderFamilyKnown, policyMode, nowMs }) {
+function evaluateGate({ record, forgeRecord, currentHeadSha, hasAiTrailer, builderFamilyKnown, policyMode, nowMs }) {
   const mode = resolvePolicyMode(policyMode);
   if (mode === 'off') {
     return { success: true, applicable: false, message: 'ReviewRelay policy is OFF for this repository.' };
@@ -263,6 +263,12 @@ function evaluateGate({ record, currentHeadSha, hasAiTrailer, builderFamilyKnown
       : { success: false, applicable: true, message: msg };
   }
   if (!record) {
+    // Forge LLM pass fallback (owner decision 2026-12-18): a real, fresh,
+    // head-matching cross-family Forge APPROVE gates in block mode even
+    // with no primary review yet.
+    if (mode === 'block' && forgePassSatisfiesGate(forgeRecord, currentHeadSha, nowMs)) {
+      return { success: true, applicable: true, message: `Cross-family review approved by ${forgeRecord.reviewerModel} (Forge LLM pass).` };
+    }
     return mode === 'warn'
       ? { success: true, applicable: true, message: 'No cross-family review yet (warn mode: merge allowed). Run "Request cross-family review".' }
       : { success: false, applicable: true, message: 'No cross-family review yet. Use the PR menu: "Request cross-family review".' };
@@ -299,9 +305,48 @@ function evaluateGate({ record, currentHeadSha, hasAiTrailer, builderFamilyKnown
   if (!problem) {
     return { success: true, applicable: true, message: `Cross-family review approved by ${record.reviewerModel}.` };
   }
+
+  // Forge LLM pass fallback (owner decision 2026-12-18): the pass is pinned
+  // Claude, so when the builder is NOT Claude-family its real APPROVE is
+  // genuinely cross-family and satisfies the same contract as the primary
+  // review. Block mode only — in warn mode the primary decision passes.
+  if (mode === 'block' && forgePassSatisfiesGate(forgeRecord, currentHeadSha, nowMs)) {
+    return {
+      success: true,
+      applicable: true,
+      message: `Cross-family review approved by ${forgeRecord.reviewerModel} (Forge LLM pass).`,
+    };
+  }
+
   return mode === 'warn'
     ? { success: true, applicable: true, message: `WARN (not blocking): ${problem}` }
     : { success: false, applicable: true, message: problem };
+}
+
+/**
+ * Forge LLM pass as a gate satisfier (owner decision 2026-12-18): the pass
+ * is pinned Claude, so when the builder is NOT Claude-family its real
+ * (non-placeholder) APPROVE is genuinely cross-family and must satisfy the
+ * same contract as the primary review — fresh, matching the current head,
+ * full-diff coverage. Placeholders (Forge-disabled runs) never qualify.
+ */
+function forgePassSatisfiesGate(forgeRecord, currentHeadSha, nowMs) {
+  if (!forgeRecord || forgeRecord.verdict !== 'APPROVE' || forgeRecord.placeholder) return false;
+  const ageMs = nowMs - new Date(forgeRecord.createdAt).getTime();
+  const fresh = Number.isFinite(ageMs) && ageMs <= VERDICT_TTL_MS;
+  const shaMatches = Boolean(forgeRecord.headSha) && Boolean(currentHeadSha) && forgeRecord.headSha === currentHeadSha;
+  const builderFamilies = Array.isArray(forgeRecord.builderFamilies) && forgeRecord.builderFamilies.length
+    ? forgeRecord.builderFamilies
+    : (forgeRecord.builderFamily ? [forgeRecord.builderFamily] : []);
+  const reviewerFamilies = Array.isArray(forgeRecord.reviewerFamilies) && forgeRecord.reviewerFamilies.length
+    ? forgeRecord.reviewerFamilies
+    : (forgeRecord.reviewerFamily ? [forgeRecord.reviewerFamily] : []);
+  const crossFamily = Boolean(
+    reviewerFamilies.length && builderFamilies.length
+    && reviewerFamilies.every((f) => !builderFamilies.includes(f))
+  );
+  const complete = !forgeRecord.diffTruncated && forgeRecord.diffComplete !== false;
+  return fresh && shaMatches && crossFamily && complete;
 }
 
 /**
@@ -432,7 +477,7 @@ async function runForgePass({ chunks, builder, builderFamilies, primaryReview, d
 
 /** Scorecard section for pass 2 (Forge LLM, informational). */
 function renderForgePassSection(forgePass) {
-  const lines = ['## Pass 2 of 3 — Forge LLM review (informational — does not affect the merge gate)', ''];
+  const lines = ['## Pass 2 of 3 — Forge LLM review (Claude — cross-family for non-Claude builders)', ''];
   if (!forgePass) {
     lines.push('- Not run.');
   } else if (forgePass.skipped) {
@@ -580,7 +625,7 @@ async function runForgeOnly({ workspaceUuid, repoUuid, prId, force = false, time
   const builderDisplay = cleanInline(identity.builder, 200);
   const familiesDisplay = builderFamilies.map((f) => cleanInline(f, 200)).join(', ');
   const comment = [
-    '## ReviewRelay — Forge LLM review (pass 2, informational)',
+    '## ReviewRelay — Forge LLM review (pass 2)',
     '',
     `- **Builder:** ${builderDisplay} (${familiesDisplay})`,
     `- **Reviewer:** ${cleanInline(record.reviewerModel, 300)} (${FORGE_REVIEWER_CANDIDATE.family}) via forge`
@@ -588,7 +633,7 @@ async function runForgeOnly({ workspaceUuid, repoUuid, prId, force = false, time
     `- **Head:** ${headSha ? headSha.slice(0, 12) : '(unknown)'}`,
     ...(chunks.length > 1 ? [`- **Diff:** reviewed in full in ${chunks.length} chunk(s) (${String(diffRaw).length} chars)`] : []),
     ...(headSha ? [`- **Attempts:** ${record.attempts}/${MAX_ATTEMPTS_PER_SHA} for this head`] : []),
-    `- **Verdict:** ${agg.verdict} (informational — does not affect the merge gate)`,
+    `- **Verdict:** ${agg.verdict} (${agg.placeholder ? 'placeholder — cannot gate' : 'gates the merge when the builder is not Claude-family'})`,
     ...(agg.placeholder ? ['- **Forge LLM placeholder review** — API disabled by owner; no model call was made or billed.'] : []),
     '',
     agg.markdown,
@@ -853,7 +898,7 @@ async function runCrossReview({ workspaceUuid, repoUuid, prId, force = false, ti
     '- **Mode:** cross-family review (declared families; different-family enforced)',
     mode === 'primary'
       ? '- **Reviews:** 1) ReviewRelay cross-family (gates merge) · 2) Forge LLM Claude (separate button — not run here) · 3) Rovo Code Reviewer (manual)'
-      : '- **Reviews:** 1) ReviewRelay cross-family (gates merge) · 2) Forge LLM Claude (informational) · 3) Rovo Code Reviewer (manual)',
+      : '- **Reviews:** 1) ReviewRelay cross-family (gates merge) · 2) Forge LLM Claude (gates merge for non-Claude builders) · 3) Rovo Code Reviewer (manual)',
     `- **Head:** ${headSha ? headSha.slice(0, 12) : '(unknown)'} · **Policy:** ${record.policyMode}`,
     ...(diffChunks > 1 ? [`- **Diff:** reviewed in full in ${diffChunks} chunk(s) (${diffText.length} chars)`] : []),
     ...(headSha ? [`- **Attempts:** ${record.attempts}/${MAX_ATTEMPTS_PER_SHA} for this head`] : []),

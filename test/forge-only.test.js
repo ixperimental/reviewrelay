@@ -66,7 +66,7 @@ test('forge-only run: stores separate record, posts own comment, gate record unt
   assert.equal(rec.attempts, 1);
   assert.equal(rec.reviewerFamily, 'anthropic-claude');
   assert.equal(forgeCalls, 1);
-  assert.ok(capturedComment.includes('Forge LLM review (pass 2, informational)'));
+  assert.ok(capturedComment.includes('Forge LLM review (pass 2)'));
   assert.ok(!capturedComment.includes('Pass 3 of 3'), 'standalone forge comment has no Rovo section');
   assert.equal(store.get('forge-verdict:repo-uuid:9').verdict, 'APPROVE');
   assert.equal(store.get('verdict:repo-uuid:9'), undefined, 'gate verdict record untouched');

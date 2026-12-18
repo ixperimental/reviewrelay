@@ -249,7 +249,7 @@ const App = () => {
   } else if (status === 'forgeDone' && result) {
     body = (
       <>
-        <Text>{`Forge LLM verdict: ${result.verdict || '—'} (informational — gate unchanged)`}</Text>
+        <Text>{`Forge LLM verdict: ${result.verdict || '—'} (gates merge for non-Claude builders)`}</Text>
         <Text>{`${result.builder || '—'} (${result.builderFamily || '—'}) → ${result.reviewerModel || '—'} (${result.reviewerFamily || '—'})`}</Text>
         <Text>
           {result.attemptLimitReached

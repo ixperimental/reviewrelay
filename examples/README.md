@@ -5,7 +5,8 @@
 All demo video assets and the narration script live in this folder:
 
 - `DEMO-SCRIPT.md` — time-coded shot table + voiceover script (tight-cut timings in Table 1)
-- `video-final2-voiced-tight.mp4` — **submission cut** (2:46, AI narration)
+- `video-final2-voiced-tight.mp4` — **submission cut** (2:46, AI narration, US voice)
+- `video-final2-voiced-tight-uk.mp4` — same cut/timings with UK male voice (en-GB-RyanNeural)
 - `video-final3-tight-silent.mp4` — silent tight cut, identical timings (re-record base)
 - `video-final2-voiced.mp4` — full-length voiced cut (4:51)
 - `video-final2.mp4` — original silent full cut; `video-final.mp4` / `video-clean.mp4` — v1 takes; `*.mkv` — raw recordings
