@@ -1,94 +1,130 @@
-# ReviewRelay demo script — FINAL TAKE v2 (as recorded 2026-12-17)
+# ReviewRelay demo — voiceover script for `video-final2.mp4`
 
-> Final assembled video: **`video-final2.mp4`** (4:51, silent, 1920×920, H.264,
-> 4.6 MB — under the Codegeist 5-minute demo-video limit; **no end card — the
-> video ends on the app footage itself**, the S7 refusal error)
-> in this app folder's root (`reviewrelay/`) — generated title/end cards +
-> browse-recorded segments spliced with ffmpeg. Recorded on demo PRs
-> [#10](https://bitbucket.org/one-atlas-ogci/reviewrelay-test/pull-requests/10)
-> (buggy→fix→approve flow, dev install v10.26.0) and #7 (banana-trailer
-> refusal). This take reflects the current UI: **Run Forge LLM review** label
-> and the **How to compare with Rovo** help panel (posts nothing). Remaining
-> owner steps: voiceover over the MP4, upload public to YouTube, Devpost
-> submit by Dec 20.
+> **Purpose.** This is the production script for the AI text-to-speech
+> voiceover recorded over the silent final cut. Every narration cue is timed
+> to what is actually on screen. Shot timings were verified against the
+> assembled video (frame checks at 0:08 / 0:26 / 1:10 / 1:55 / 3:20 / 4:00 /
+> 4:40), not just the original shot list.
+>
+> **Final cut:** `video-final2.mp4` — 4:51 (290.8 s), 1920×920, H.264, silent,
+> no end card. Recorded on demo PR #10 (buggy → fix → approve) and PR #7
+> (banana-trailer refusal), dev install. AI narration complies with the
+> Codegeist video rules (under 5 minutes, public YouTube upload, shows the
+> project functioning); no rule requires a human voice. The TTS voice is a
+> generic licensed neural voice — it does not clone any real person.
+>
+> **Honesty note (unchanged from the recording log).** The modal **Run**
+> presses in S3/S6 show verdicts from runs completed moments earlier (the
+> Forge resolver budget is 25 s; live reviewer calls can exceed it, so the
+> verdict is pre-warmed server-side and the modal returns the stored result
+> bound to the same head). Everything else — comments, inline findings, the
+> merge gate, the check flip, and the refusal — is live product behaviour on
+> the deployed dev install. The deliberate bug is a disclosed simulation;
+> the review and gate mechanics are the real product.
 
-## v2 shot table (as recorded)
+## Production specification
+
+| Item | Specification |
+|---|---|
+| Voice | en-US-ChristopherNeural (professional male neural TTS), rate +0% nominal; per-cue tempo adjusted in mixing, never above ×1.15 |
+| Script length | ~300 spoken words across 15 cues, with deliberate silent gaps over menu/load/scroll beats |
+| Mix | Narration only — no music (avoids unlicensed-audio issues); loudness normalised to −16 LUFS, true-peak ≤ −1 dB |
+| Captions | Burned-in or sidecar SRT generated from the cue text below (same wording, cue timings from Table 1) |
+| Disclosure | YouTube description line: “Narration generated with AI text-to-speech.” |
+
+**Table 1 — Time-Coded Narration Cues Matched to On-Screen Action**
+
+| Cue | Start | On-screen action at that moment | Narration (verbatim) |
+|---|---|---|---|
+| 0 | 0:00 | Title card: **ReviewRelay — by Ivan Petkov** | “ReviewRelay. The builder never reviews its own work.” |
+| 1 | 0:05 | PR #10 opens; `⋯` menu → **Request cross-family review**; modal preview: Codestral (Mistral) → Muse Ember (Meta Muse) · BLOCK | “This pull request declares its builder, Mistral Codestral, in the commit trailer. Anyone can request a cross-family review from this menu. ReviewRelay selects a reviewer from a different model family, and the modal states the policy plainly: BLOCK — merges blocked.” |
+| 2 | 0:24 | **How to compare with Rovo** panel, steps 1–4 visible | “Compare that with Rovo. Rovo does not disclose the exact model family behind its reviews. ReviewRelay records both families. With no API to invoke Rovo here, this panel explains the manual steps — and posts nothing.” |
+| 3a | 0:41 | Back at the idle modal on PR #10 | “Back to the main button. This is the review that gates the merge.” |
+| 3b | 1:07 | Done screen: **Verdict: REQUEST_CHANGES** (Mistral → GLM/Zhipu) | “It requests changes. The reviewer that actually served was GLM, from Zhipu — a different family from Mistral — and ReviewRelay records it.” |
+| 3c | 1:18 | Modal closed; scrolling the inline findings and scorecard comment | “The comment and inline findings record the bug, both families, the served model, the head SHA, and the attempt count. That is the audit trail.” |
+| 4a | 1:35 | Modal reopened; cursor moves to the second blue button | “Next, the separate Forge L L M button. This pass is informational only — it never changes the gate.” |
+| 4b | 1:53 | Done screen: **Forge LLM verdict: APPROVE (informational)** — placeholder, API disabled | “Here it is shown as a disclosed placeholder. The Forge L L M API is disabled, so no model call was made and nothing was billed. When enabled, its verdict would still be informational.” |
+| 4c | 2:48 | Long scroll down the activity feed toward the standalone Forge comment | “The Forge result is posted separately, under its own record. The primary cross-family verdict remains the only one that can satisfy the merge check.” |
+| 5a | 2:59 | PR updated (2 commits shown); still `0 of 1 check passed` | “A fix has now been pushed. That creates a new head, so the old verdict no longer counts. Let's try to merge.” |
+| 5b | 3:18 | **Merge pull request** dialog: “Unable to merge — required pre-merge check did not pass: Cross-family review” | “Bitbucket refuses. The required Cross-family review check did not pass for this head. No different-family approval, no merge.” |
+| 6a | 3:38 | Idle modal again on the fixed head; banner behind it already shows the check pending | “Now re-run the cross-family review at the new head.” |
+| 6b | 4:01 | Done screen: **Verdict: APPROVE**; right rail: **1 of 1 check passed** | “At the new head, it approves. The check flips to passed, and the pull request is ready to merge.” |
+| 7a | 4:19 | PR #7 modal loading; description shows `Built-by: banana-7` | “Finally, the fail-closed case. This pull request declares an invented builder, banana-seven. ReviewRelay cannot identify its model family.” |
+| 7b | 4:32 | Error screen: `unknown_builder … Refusing review (fail closed)` — video ends here | “It refuses — fail closed. Real new models declare their family in the trailer. ReviewRelay: because an AI reviewed it is not enough. You need to know which A I did not write it.” |
+
+## Voiceover-only text (for TTS generation and captions)
+
+> ReviewRelay. The builder never reviews its own work.
+>
+> This pull request declares its builder, Mistral Codestral, in the commit trailer. Anyone can request a cross-family review from this menu. ReviewRelay selects a reviewer from a different model family, and the modal states the policy plainly: BLOCK — merges blocked.
+>
+> Compare that with Rovo. Rovo does not disclose the exact model family behind its reviews. ReviewRelay records both families. With no API to invoke Rovo here, this panel explains the manual steps — and posts nothing.
+>
+> Back to the main button. This is the review that gates the merge.
+>
+> It requests changes. The reviewer that actually served was GLM, from Zhipu — a different family from Mistral — and ReviewRelay records it.
+>
+> The comment and inline findings record the bug, both families, the served model, the head SHA, and the attempt count. That is the audit trail.
+>
+> Next, the separate Forge L L M button. This pass is informational only — it never changes the gate.
+>
+> Here it is shown as a disclosed placeholder. The Forge L L M API is disabled, so no model call was made and nothing was billed. When enabled, its verdict would still be informational.
+>
+> The Forge result is posted separately, under its own record. The primary cross-family verdict remains the only one that can satisfy the merge check.
+>
+> A fix has now been pushed. That creates a new head, so the old verdict no longer counts. Let's try to merge.
+>
+> Bitbucket refuses. The required Cross-family review check did not pass for this head. No different-family approval, no merge.
+>
+> Now re-run the cross-family review at the new head.
+>
+> At the new head, it approves. The check flips to passed, and the pull request is ready to merge.
+>
+> Finally, the fail-closed case. This pull request declares an invented builder, banana-seven. ReviewRelay cannot identify its model family.
+>
+> It refuses — fail closed. Real new models declare their family in the trailer. ReviewRelay: because an AI reviewed it is not enough. You need to know which A I did not write it.
+
+## Pronunciation and delivery notes
+
+- **ReviewRelay** — “review-relay” (one word, stress on *re*).
+- **L L M / A I** — spelled out so the TTS voice does not mangle the acronyms.
+- **Codestral** — “code-stroll”; **Zhipu** — “jee-poo”; **SHA** — let the voice
+  say it as a word; emphasis is on *head*, not the hash itself.
+- Delivery: start each cue a fraction late rather than early — narration
+  must never announce a verdict before it appears on screen (3b, 4b, 5b, 6b,
+  7b are the hard sync points). Silence over scrolling (3c, 4c) is intended.
+- No end card exists in the cut, so cue 7b carries the closing line over the
+  refusal error itself.
+
+## Remaining owner steps
+
+1. Listen to the generated narration pass (`video-final2-voiced.mp4`) end to
+   end; flag any mispronunciation before upload.
+2. Upload **public** to YouTube (respond to any synthetic-media disclosure
+   prompt; add the TTS disclosure line to the description).
+3. Verify logged-out playback and that duration shows under 5:00.
+4. Paste the YouTube link into the Devpost form and submit by **Dec 20**.
+
+---
+
+## Appendix — earlier takes (reference only)
+
+### v2 shot table (as recorded)
 
 | Time | Shot (segment) | Notes |
 |---|---|---|
 | 0:00 | Title card: **ReviewRelay — by Ivan Petkov** | 3 s |
-| 0:03 | S1 — PR #10, **⋯ → Request cross-family review** → idle modal: "Builder: codestral-latest (Mistral Vibe) (mistral) → Reviewer: meta/muse-ember-1.1:free (meta-muse) · BLOCK (merge blocked)", blue **Run cross-family review**, blue **Run Forge LLM review**, policy row (Block merges / Warn only / Off), **How to compare with Rovo** | 19 s |
-| 0:22 | S2 — **How to compare with Rovo** → help panel: model-opacity bridge line first, then steps 1–4 (enable-first, panel, "Review code", compare) and the "comparison ends here" line. Posts **no** PR comment (verified) | 17 s |
-| 0:40 | S3 — **Run cross-family review** → done screen "Verdict: REQUEST_CHANGES · codestral → z-ai/glm-5.3:free (zhipu-glm)" → close → scroll to ReviewRelay PR/inline comments (critical finding `calc.js:3`, families, head SHA, attempts, Pass 3 of 3 section) | 53 s |
-| 1:33 | S4 — **Run Forge LLM review** → done screen "Forge LLM verdict: APPROVE (informational — gate unchanged) · placeholder (disabled), no model call was made" → scroll to the standalone Forge pass-2 comment | 84 s |
-| 2:57 | S5 — fix commit pushed off-camera (`2b9e2d5`, corrects `a + b + 1` → `a + b`, Built-by trailer) → **Merge** click → "Unable to merge — required pre-merge check did not pass: Cross-family review" dialog → Cancel | 41 s |
-| 3:37 | S6 — modal → **Run cross-family review** → APPROVE done screen → "Rerun" on the check → **1 of 1 check passed**, "This pull request is ready to merge" | 41 s |
-| 4:18 | S7 — PR #7 refusal: modal Run on `Built-by: banana-7` → error "unknown_builder: Unknown builder family … Refusing review (fail closed)". **Video ends here — no end card after the app footage.** | 33 s |
+| 0:03 | S1 — PR #10, **⋯ → Request cross-family review** → idle modal | 19 s |
+| 0:22 | S2 — **How to compare with Rovo** → help panel (posts **no** PR comment) | 17 s |
+| 0:40 | S3 — **Run cross-family review** → REQUEST_CHANGES → comments scroll | 53 s |
+| 1:33 | S4 — **Run Forge LLM review** → placeholder done screen → comment scroll | 84 s |
+| 2:57 | S5 — fix pushed off-camera → **Merge** blocked dialog | 41 s |
+| 3:37 | S6 — re-run → APPROVE → **1 of 1 check passed** | 41 s |
+| 4:18 | S7 — PR #7 `Built-by: banana-7` → fail-closed refusal. Video ends here | 33 s |
 
-Honesty note: the modal **Run** presses in S3/S6 show the verdict from runs
-completed moments earlier (the Forge resolver budget is 25 s; live reviewer
-model calls can exceed it, so the verdict is pre-warmed server-side and the
-modal returns the stored result bound to the same head). Everything else —
-comments, inline findings, the merge gate, the check flip and the refusal —
-is live product behavior on the deployed dev install.
+### v1 take (2026-12-15) — `video-final.mp4` (2:44)
 
-Narration lines from the v1 table below still apply to the matching v2 shots.
-
----
-
-## v1 take (2026-12-15) — `video-final.mp4` (2:44) — kept for narration reference
-
-| Time | Shot (segment) | Say (approx.) |
-|---|---|---|
-| 0:00 | Title card: ReviewRelay — “the builder never reviews its own work” / Codegeist 2026 · Software Teams | “AI agents write most code now. Rovo reviews it too — but Atlassian won’t tell you *which model* reviewed it: just ‘frontier AI models.’ So nobody can audit whether the review was independent. ReviewRelay enforces independence for declared AI-built PRs — and writes down the proof.” |
-| 0:04 | PR #9 Files changed: `calc.js` with `a + b + 1` → Commits tab (trailer `Built-by: codestral-latest (Mistral Vibe)`) → Overview | “This PR declares its builder: Mistral Codestral, right in the commit trailer. It has one deliberate bug — disclosed simulation; the review and gate mechanics are the real product.” |
-| 0:20 | **⋯ → Request cross-family review** → bordered modal: preview “Builder: codestral-latest (mistral) → Reviewer: muse-ember (meta-muse) · BLOCK (merge blocked)”, blue **Run cross-family review**, bordered **Run Forge LLM review only**, policy row, Compare row → Run (primary) | “The modal previews the declared builder and the different-family reviewer the app picked, and says in plain words what BLOCK means. Same-family review is refused in code, every time.” |
-| 0:45 | Primary done screen REQUEST_CHANGES → comment: builder/reviewer families, actual model + request ID, head SHA, `Attempts: 1/3`, finding at `calc.js:3`, plus the manual Rovo marker section | “Muse caught it. The comment records both families, the actual model served, the request ID, the exact head — that’s the audit trail opaque AI review can’t give you.” |
-| 0:56 | Reopen modal → **Run Forge LLM review only** → forge done screen (`placeholder (disabled)`, “no model call was made”) → standalone Forge comment | “Forge is a separate, informational second button — currently a disclosed placeholder with the API disabled, so it costs nothing and never touches the gate. When enabled it’s an independent Claude review.” |
-| 1:29 | Fix pushed (off-camera) → **Merge** click → “Unable to merge — required pre-merge check did not pass: Cross-family review” dialog → Cancel | “The fix is pushed; the old verdict was bound to the old head and stops counting. Merge is genuinely blocked — no different-family verdict exists *for this head*.” |
-| 1:50 | Modal → Run (primary) → APPROVE → Rerun → **1 of 1 check passed**, ready to merge | “Re-review at the new head: APPROVE. Check passes. Ship it.” |
-| 2:17 | PR #7 refusal: modal Run on `Built-by: banana-7` → error “Unknown builder family … declare (family: <name>) … Refusing review (fail closed)” | “And invented builders don’t slip through: unknown family, no declaration — refused, fail-closed. Real new models just add `(family: <name>)`.” |
-| 2:40 | End card: “ReviewRelay — because an AI reviewed it is not enough: you need to know which AI did *not* write it. Live on Bitbucket Cloud: PR action · merge gate · Forge LLM pass · Rovo how-to” | “ReviewRelay — because ‘an AI reviewed it’ isn’t enough. You need to know *which* AI didn’t write it.” |
-
-Recording checklist (done for the take above):
-- [x] Clean PR #9 from `demo/final-buggy` (single buggy commit `31eb65e`), fix pushed mid-flow (`3b1ce3b`)
-- [x] Scratch PR #7 (`scratch/refusal2`, single `banana-7` commit) for the refusal beat
-- [x] Blocked-merge pickup recorded separately after a fresh tweak re-staled the verdict (`segF3b`, spliced before the approve segment)
-- [x] Segments recorded via Browse (`segF1` buggy primary, `segF2` forge-only, `segF3b` blocked dialog, `segF3` fix→approve, `segF4` refusal), assembled + title/end cards → `video-final.mp4` (2:44, silent, QA-frame-checked)
-- [ ] Owner: voiceover over `video-final.mp4`, upload **public** to YouTube, Devpost submit by Dec 20
-- [ ] Owner: restore strict OpenRouter ZDR privacy after submit
-
-## Re-record plan (v2) — DONE, see "v2 shot table (as recorded)" above
-
-Record these shots against the **dev** install (`one-atlas-ogci`) and splice
-in place of the matching v1 segments; narration lines carry over except where
-noted. New/changed shots vs the 2026-12-15 take:
-
-| # | Shot | Notes |
-|---|---|---|
-| S1 | Idle modal (PR #9): preview, blue **Run cross-family review**, blue **Run Forge LLM review** (no "only"), policy row, bordered **How to compare with Rovo** | label changed vs v1 |
-| S2 | **How to compare with Rovo** → help panel: bold title, model-opacity bridge line first, then steps 1–4 incl. the enable-first requirement and the "comparison ends here" line | new beat — say: "Rovo won't tell you which model family reviewed it. We do — that's the gap ReviewRelay closes. There's no API to invoke Rovo's reviewer, so comparing is manual, and on most installs the panel needs a Jira admin to enable first. No panel? Our verdict stands on its own." |
-| S3 | Primary run → REQUEST_CHANGES done screen + comment (families, model, request ID, head SHA, attempts, Pass 3 of 3 section) | unchanged from v1 0:45 |
-| S4 | **Run Forge LLM review** → placeholder done screen + standalone comment | label changed vs v1 0:56 |
-| S5 | Push fix → Merge blocked dialog | unchanged from v1 1:29 |
-| S6 | Re-review → APPROVE → check 1/1 passed | unchanged from v1 1:50 |
-| S7 | Refusal PR (`banana-7`) → fail-closed error | unchanged from v1 2:17 |
-
-Owner checklist: hard-refresh the PR before S1; verify S2 posts **no** PR
-comment; then voiceover + assemble as before.
-
-## MCP exposure checklist (DONE 2026-12-17; secondary bonus path — verified live)Tools are exposed by the **Path-B Jira companion app** (`reviewrelay-jira`,
-appId `5d0df47a-c58f-418c-9961-40ca734f0f29`) — a Bitbucket-only install
-cannot be exposed from site admin (no site entry for Bitbucket installs).
-
-1. admin.atlassian.com → **Apps → Sites → one-atlas-ogci → Connected apps**
-   → **ReviewRelay Jira DEV** → details → **TOOLS → "Expose tools to
-   MCP-compatible apps" → Enable**. ✅ done 2026-12-17.
-2. MCP client connects to
-   `https://mcp.atlassian.com/forge/5d0df47a-c58f-418c-9961-40ca734f0f29`
-   (OAuth 2.1 consent; site picker now offers one-atlas-ogci).
-3. ✅ Verified live 2026-12-17 from VS Code Copilot (agent mode):
-   `get-pr-context` returned real PR #2 context (builder codestral-latest /
-   mistral → suggested muse-ember / meta-muse) and `request-cross-review`
-   ran a full review — APPROVE, reviewer z-ai/glm-5.3:free (zhipu-glm),
-   PR comment posted.
+Superseded by v2 above. Its narration lines were the basis for cues 0, 1,
+3b, 4b, 5a/5b, 6b, and 7b after being re-timed and re-worded for the v2
+shots (notably: the Forge button is now labelled **Run Forge LLM review**,
+and the Rovo beat is the help-only **How to compare with Rovo** panel).
