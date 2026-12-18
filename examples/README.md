@@ -10,6 +10,13 @@ All demo video assets and the narration script live in this folder:
 - `video-final2-voiced.mp4` — full-length voiced cut (4:51)
 - `video-final2.mp4` — original silent full cut; `video-final.mp4` / `video-clean.mp4` — v1 takes; `*.mkv` — raw recordings
 
+## MCP client config — `mcp-client.example.json`
+
+Example MCP client configuration for the `rovo:mcp` bonus path. Note the
+endpoint in the file is the developer-managed Path-B Jira companion — it is
+**not** usable from a judge's fresh install of this submission (see the
+availability table in `../README.md`).
+
 ## Bitbucket Pipelines auto-trigger — `bitbucket-pipelines.yml`
 
 Copy `bitbucket-pipelines.yml` to the root of a target repo (e.g. the demo repo

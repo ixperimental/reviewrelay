@@ -180,13 +180,16 @@ works without it.
 - [ ] Fresh-workspace judge test with the script above, from a clean
       Atlassian account; record date / account / prod version / result.
       (Prior prod-v2.1.0 pass on reviewrelay-judge-sandbox predates this build.)
-- [x] Final functionality take recorded + assembled (`examples/video-final.mp4`,
-      2:44, silent; segments: buggy PR #9 → primary REQUEST_CHANGES →
-      separate Forge placeholder pass → merge-blocked dialog → APPROVE →
-      refusal PR #7). Rovo-agent beat **dropped** — verified 2026-12-15 the
-      agent does not surface in the Rovo picker on this Bitbucket-only
-      install. Remaining: owner voiceover, public YouTube upload, no
-      copyrighted music.
+- [x] Final functionality take recorded + assembled. **Submission video:
+      `examples/video-final2-voiced-tight.mp4`** (2:46, AI narration; segments:
+      buggy PR → primary REQUEST_CHANGES → separate Forge placeholder pass →
+      merge-blocked dialog → APPROVE → refusal PR on unknown builder).
+      Silent equivalent with identical timings:
+      `examples/video-final3-tight-silent.mp4`. Script:
+      `examples/DEMO-SCRIPT.md`. Rovo-agent beat **dropped** — verified
+      2026-12-15 the agent does not surface in the Rovo picker on this
+      Bitbucket-only install. Remaining: public YouTube upload only
+      (voiceover done; no copyrighted music).
 - [ ] Before the Jan 5 judging window: verify prod provider keys in Forge
       app variables (rotate/add paid keys if any `:free` alias died),
       run one live end-to-end review, then leave the app untouched.
