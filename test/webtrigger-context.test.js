@@ -49,6 +49,7 @@ require.cache[bbPath] = {
   },
 };
 
+process.env.OPENROUTER_API_KEY = 'test-key'; // key-aware preview: Muse is first choice
 process.env.REVIEWRELAY_TRIGGER_TOKEN = 'admin-test-token';
 process.env.REVIEWRELAY_COMPANION_TOKEN = 'companion-test-token';
 

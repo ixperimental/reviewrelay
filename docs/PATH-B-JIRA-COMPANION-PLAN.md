@@ -1,6 +1,13 @@
 # Path B — Companion Jira Forge App: Implementation Plan
 
 **Status:** spike executed 2026-12-15 — **killed at topology gate (§12)**; companion remains a developer-managed demo pairing only, not submittable. **Owner task:** T-003 (Codegeist 2026).
+
+> **Status note (2026-12-18):** the §3 prerequisites (webtrigger `context`
+> action, tiered tokens, shared `buildPrContext`) are shipped in the
+> Bitbucket app; the suite is now **157 tests** (§7's "75" was the count
+> at plan time). The sibling `reviewrelay-jira/` prototype referenced in
+> §4/§12 lives on the developer's machine only — it is **not in this
+> repo** and not part of the submission.
 **Decision needed from owner before Day 0:** proceed with spike (G1/G2 kill gates below).
 
 ## 1. Goal and why a second app
@@ -217,7 +224,7 @@ Bitbucket app directory (Forge packages the manifest’s directory).
 
 ## 7. Testing plan
 
-- **Bitbucket app (existing suite, 75 tests must stay green):** new
+- **Bitbucket app (existing suite — 75 tests at plan time, 157 as of 2026-12-18 — must stay green):** new
   webtrigger tests — `context` shape parity with MCP handler output for a
   stubbed PR; token-tier matrix (companion token: context/run/verdict OK,
   policy/description/legacy-get-pr → 403; admin token: all OK; wrong

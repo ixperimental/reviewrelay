@@ -34,18 +34,21 @@ function contextPayload(context) {
   const workspace = ext.workspace || {};
   // PR-action context has no workspace field; `location` URL carries the slug.
   const locationSlug = workspaceSlugFromLocation(ext.location || workspace.location);
+  const rawPrId =
+    pr.id != null
+      ? Number(pr.id)
+      : ext.prId != null
+        ? Number(ext.prId)
+        : ext.pullRequestId != null
+          ? Number(ext.pullRequestId)
+          : null;
   return {
     workspaceUuid:
       ext.workspaceUuid || workspace.uuid || workspace.id || locationSlug || null,
     repoUuid: repo.uuid || repo.id || ext.repoUuid || ext.repositoryUuid || null,
-    prId:
-      pr.id != null
-        ? Number(pr.id)
-        : ext.prId != null
-          ? Number(ext.prId)
-          : ext.pullRequestId != null
-            ? Number(ext.pullRequestId)
-            : null,
+    // Positive-integer only (backend normalises too): never render "#NaN"
+    // or send 1.5/-1 upstream.
+    prId: rawPrId != null && Number.isInteger(rawPrId) && rawPrId > 0 ? rawPrId : null,
   };
 }
 
@@ -96,7 +99,7 @@ const App = () => {
         ? ''
         : 'BLOCK (merge blocked)';
   const builderLine = policyInfo && policyInfo.suggestedReviewer && policyInfo.builder
-    ? `Builder: ${policyInfo.builder} (${policyInfo.builderFamily}) → Reviewer: ${policyInfo.suggestedReviewer.model} (${policyInfo.suggestedReviewer.family}) · ${policyModeWords}`
+    ? `Builder: ${policyInfo.builder} (${policyInfo.builderFamily}) → Reviewer (first choice): ${policyInfo.suggestedReviewer.model} (${policyInfo.suggestedReviewer.family}) · ${policyModeWords}`
     : (policyInfo ? (policyInfo.message || '') : '');
   // Plain-language policy line above the toggle buttons: what the mode
   // actually does to merges, not just its enum name.
@@ -141,7 +144,7 @@ const App = () => {
     setStatus('rovo');
   };
 
-  // Separate Forge LLM pass (informational): own button, own resolver call,
+  // Separate Forge LLM pass: own button, own resolver call,
   // own done state. Always force=true — the per-head attempt cap (3) in
   // core bounds repeat clicks and billed calls.
   const runForgeOnly = async () => {
@@ -179,7 +182,10 @@ const App = () => {
       if (res && res.success) {
         setPolicyMsg('');
         const info = await invoke('getPolicyInfo', { workspaceUuid, repoUuid, prId });
-        if (info) setPolicyInfo(info);
+        // Refresh the preview only on a real preview response: an
+        // error-shaped fallback must not wipe the builder/reviewer line.
+        const previewFailed = info && String(info.message || '').startsWith('Policy preview unavailable');
+        if (info && !previewFailed) setPolicyInfo(info);
       } else {
         setPolicyMsg(`Policy update failed: ${(res && res.error) || 'unknown error'}`);
         setPolicyInfo((prev) => (prev ? { ...prev, message: `Policy update failed: ${(res && res.error) || 'unknown error'}` } : prev));

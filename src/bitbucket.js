@@ -110,11 +110,16 @@ function clientOf(client) {
   return client || api.asApp();
 }
 
+/** Defensive JSON parse for success bodies: a non-JSON 2xx body must not
+ * throw SyntaxError past callers that treat the call as best-effort. */
+function parseJsonSafe(text) {
+  try { return text ? JSON.parse(text) : null; } catch { return null; }
+}
+
 async function bbJson(url, pathForError, client) {
   const res = await clientOf(client).requestBitbucket(url, { headers: { Accept: 'application/json' } });
   const text = await res.text();
-  let data = null;
-  try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+  const data = parseJsonSafe(text);
   if (!res.ok) {
     const err = new Error(`Bitbucket ${res.status} on ${pathForError}: ${text.slice(0, 200)}`);
     err.status = res.status;
@@ -358,6 +363,16 @@ async function getPullRequestDiff(workspaceUuid, repoUuid, prId, client) {
     err.status = res.status;
     throw err;
   }
+  // Post-read byte check: the Content-Length pre-check above only fires when
+  // the runtime exposes the header. Enforce the same byte ceiling on the
+  // buffered body so both paths refuse identically (core.js re-checks the
+  // char count before any provider spend).
+  if (Buffer.byteLength(text, 'utf8') > MAX_DIFF_BYTES) {
+    const err = new Error(`Bitbucket diff too large (over ${MAX_DIFF_BYTES} bytes; limit ${MAX_DIFF_BYTES}). Split the PR into smaller changes.`);
+    err.code = 'diff_too_large';
+    err.status = 413;
+    throw err;
+  }
   return text;
 }
 
@@ -377,7 +392,7 @@ async function postPullRequestComment(workspaceUuid, repoUuid, prId, markdown, c
     err.status = res.status;
     throw err;
   }
-  return text ? JSON.parse(text) : null;
+  return parseJsonSafe(text);
 }
 
 /**
@@ -414,7 +429,7 @@ async function postInlinePullRequestComment(workspaceUuid, repoUuid, prId, markd
     err.status = res.status;
     throw err;
   }
-  return text ? JSON.parse(text) : null;
+  return parseJsonSafe(text);
 }
 
 /** Update a PR's description (edited from the webtrigger for demo hygiene). */
@@ -433,7 +448,7 @@ async function updatePullRequestDescription(workspaceUuid, repoUuid, prId, descr
     err.status = res.status;
     throw err;
   }
-  return text ? JSON.parse(text) : null;
+  return parseJsonSafe(text);
 }
 
 module.exports = { MAX_COMMIT_PAGES, MAX_DIFF_BYTES, unwrap, wrapUuid, isUuidLike, repoPathCandidates, canonicalFromPr, slugPairFromLinks, resolveRepo, resolveRepoUuid, currentUserRepoPermission, commitMessage, prHeadSha, listPullRequestCommits, getPullRequestDiff, postPullRequestComment, postInlinePullRequestComment, updatePullRequestDescription };

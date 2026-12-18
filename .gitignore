@@ -1,6 +1,8 @@
 node_modules/
 .forge/
 .env
+.env.*
+!.env.example
 *.log
 
 # Demo recording artifacts (Devpost/YouTube assets, never committed)

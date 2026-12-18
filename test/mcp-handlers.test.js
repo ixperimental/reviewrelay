@@ -10,6 +10,10 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
+// Preview suggestion is configuration-aware (keyless providers skipped):
+// a configured OpenRouter key makes Muse the expected first choice.
+process.env.OPENROUTER_API_KEY = 'test-key';
+
 const apiPath = require.resolve('@forge/api');
 require.cache[apiPath] = {
   id: apiPath,

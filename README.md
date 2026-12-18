@@ -1,13 +1,14 @@
 # ReviewRelay
 
-![ReviewRelay](relay-thumbnail-review-relay-russo-3x2.png)
+![ReviewRelay](docs/relay-thumbnail-review-relay-russo-3x2.png)
 
 **Cross-family pull-request review for Bitbucket Cloud** — Codegeist 2026 entry.
 *The builder never reviews its own work.*
 
 **Try it:** [Judge runbook](docs/JUDGE-RUNBOOK.md) ·
-[Demo script](examples/DEMO-SCRIPT.md) · [Demo video](examples/rr-demo-voiced-v3-tight.mp4) ·
 [Cross-review skill](skills/reviewrelay-cross-review/SKILL.md)
+(Demo script and video ship with the Codegeist submission — they are
+gitignored here and not in this repo.)
 
 ---
 
@@ -71,8 +72,10 @@ mode, and attempt count.
 ## How It Works
 
 1. The author opens a PR; commits carry `Built-by:` trailers.
-2. Anyone clicks **Request cross-family review** in the PR `...` menu (or an
-   external MCP client calls `request-cross-review`).
+2. A user with **write or admin** permission on the repo clicks
+   **Request cross-family review** in the PR `...` menu (the resolver
+   verifies the invoking user via `asUser()`, fail closed; an external MCP
+   client calling `request-cross-review` is gated the same way).
 3. The Forge function reads the trailers and determines the builder family.
    It refuses any same-family reviewer, and refuses unknown builders too —
    *any* single trailer with an unidentifiable family poisons the PR identity
@@ -96,7 +99,9 @@ mode, and attempt count.
 6. The **Cross-family review** merge check runs automatically on every push.
    In `block` mode (default) it blocks merging until a fresh (<24h),
    head-SHA-matching, coverage-complete cross-family APPROVE exists — legacy
-   truncated-review records and unknown-family trailers block too. `warn`
+   truncated-review records and unknown-family trailers block too. A real
+   Forge-pass APPROVE (pass 2's own record) also satisfies the gate for
+   non-Claude builders, under the same freshness/SHA/coverage contract. `warn`
    never blocks; `off` disables. Set per repo from the PR modal's policy
    toggle, via the token-guarded webtrigger `?action=policy&mode=warn`, or
    the `REVIEWRELAY_POLICY` app variable as the default.
@@ -106,7 +111,7 @@ mode, and attempt count.
 | Review Pass | Purpose | Merge-Gating Effect | Trigger Mechanism |
 |---|---|---|---|
 | 1. Cross-family review | Primary independent review by a different-family reviewer | **Gates merges** in `block` mode | Modal main button, MCP tool, or webtrigger |
-| 2. Forge LLM review | Informational second opinion (Forge catalog is Claude-only; skipped, disclosed, for Claude-family builders) | None — gate unchanged | Separate modal button (own record + comment); included in combined MCP/webtrigger runs. Placeholder by default — see Security Notes |
+| 2. Forge LLM review | Forge-hosted Claude second opinion (Forge catalog is Claude-only; skipped, disclosed, for Claude-family builders) | **Gates merges for non-Claude builders** — a real (non-placeholder), fresh, head-matching Forge APPROVE satisfies the block-mode gate under the same contract as pass 1; never stored into the primary record | Separate modal button (own record + comment); included in combined MCP/webtrigger runs. Placeholder unless enabled via app variable — see Security Notes |
 | 3. Rovo Code Reviewer | Manual comparison help | None | **How to compare with Rovo** button — a help panel only; nothing is posted, and no API exists to invoke or read Rovo's review programmatically |
 
 **Table 2 — Ordered Reviewer Selection and Verification Policy**
@@ -173,8 +178,12 @@ on a judge's fresh install.
 The PR-action modal (Bitbucket-hosted chrome, no app title bar) has three
 rows in its idle state:
 
-1. **Preview + run buttons** — one-line builder → suggested reviewer preview
-   with plain-words policy (`BLOCK (merge blocked)`), separated by blank
+1. **Preview + run buttons** — one-line builder → reviewer (first choice)
+   preview with plain-words policy (`BLOCK (merge blocked)`). The preview
+   reflects configured providers only; if the first choice is unavailable
+   at run time (rate limit, dead alias, served-model mismatch) the run
+   falls through the chain and the **served** model is what gets recorded
+   in the verdict comment, separated by blank
    space from the blue primary **Run cross-family review** button, and below
    that the separate blue **Run Forge LLM review** button.
 2. **Policy row** (blank-line separated) — `Policy: BLOCK — merges blocked
@@ -185,8 +194,9 @@ rows in its idle state:
    not disclose its exact model family); no PR comment is posted.
 
 Result states swap the body in place: primary done (verdict + builder→reviewer
-+ status line), Forge-only done (its own verdict line, labelled
-informational; placeholder wording while the Forge API is disabled), Rovo
++ status line), Forge-only done (its own verdict line, noting it gates merge
+for non-Claude builders; placeholder wording while the Forge API is disabled,
+skipped wording for Claude builders), Rovo
 help panel, and error (Try again / Close).
 
 ## Limitations and Troubleshooting
@@ -226,7 +236,8 @@ installs into a **Bitbucket workspace**, not a Jira site.
 |---|---|---|
 | `OPENROUTER_API_KEY` | Yes | OpenRouter reviewers (primary chain) |
 | `MISTRAL_API_KEY` | No | Enables the direct Mistral Codestral candidate |
-| `REVIEWRELAY_TRIGGER_TOKEN` | For webtrigger use | Header-only (`X-ReviewRelay-Token`), tiered token; unset = webtrigger disabled |
+| `REVIEWRELAY_TRIGGER_TOKEN` | For webtrigger use | Header-only (`X-ReviewRelay-Token`), admin tier (all actions); unset with companion also unset = webtrigger disabled (503) |
+| `REVIEWRELAY_COMPANION_TOKEN` | No | Restricted tier for the Jira companion proxy: only `context` / `run-review` / `verdict` actions |
 | `REVIEWRELAY_POLICY` | No | Default policy mode (`block` / `warn` / `off`) |
 | `REVIEWRELAY_FORGE_LLM_ENABLED` | No | Set `true` to enable the Forge LLM pass (disabled by default) |
 
@@ -251,7 +262,7 @@ npx forge install           # install into a Bitbucket workspace
 ## Tests
 
 ```bash
-npm test                    # node --test — full suite: trailers incl.
+npm test                    # node --test — full suite (157 tests): trailers incl.
                             # explicit-family fail-closed, family enforcement,
                             # served-model verification, chunking/aggregation,
                             # JSON verdicts, gate policy + merge-check handler,
@@ -273,10 +284,11 @@ npx @forge/cli@16.1.0 lint  # manifest + code lint (clean)
   coverage; an incomplete review stores no verdict. 402/429/5xx responses —
   and served-model family mismatches — fall back through the configured
   reviewer chain, then fail closed (merge check blocks).
-- Modal **Run** buttons require the invoking user to hold **write or admin**
-  permission on the repository (verified via `asUser()`, fail closed when
-  unverifiable); the policy toggle requires **admin**. A placeholder
-  verdict is hard-blocked from ever satisfying the gate.
+- Modal **Run** buttons and the MCP `request-cross-review` action require
+  the invoking user to hold **write or admin** permission on the repository
+  (verified via `asUser()`, fail closed when unverifiable); the policy
+  toggle requires **admin**. A placeholder verdict is hard-blocked from
+  ever satisfying the gate.
 - Webtrigger tokens are **header-only** (`X-ReviewRelay-Token`) and tiered:
   the admin token may use every action; the restricted companion token
   (held by the Jira companion prototype) may only call

@@ -8,7 +8,8 @@
 #     1. policy `off` for this repo  -> skip (resp. warn/block still review)
 #     2. a verdict already stored for this exact head SHA -> skip (dedupe,
 #        so re-runs don't burn reviewer quota / spam comments)
-#   Diff size is capped server-side (MAX_DIFF_CHARS in src/core.js).
+#   Diff size is capped server-side (MAX_DIFF_TOTAL_CHARS in src/core.js;
+#   per-chunk reviewer calls are ≤ MAX_DIFF_CHARS).
 #
 # Required *secured* repository variables (Repo settings -> Repository variables):
 #   REVIEWRELAY_TRIGGER_TOKEN   same value as the Forge app variable of that name

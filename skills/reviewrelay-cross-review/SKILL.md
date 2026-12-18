@@ -55,7 +55,10 @@ Prefer the ReviewRelay surfaces, in this order:
 
 Never ask the *same* model family that built the PR to review it, and never
 retry-loop `force=true` to shop for an APPROVE: attempts per head SHA are
-capped (3) and every attempt is recorded in the PR audit comment.
+capped (3), successful runs record the attempt count in the PR audit
+comment, and failed/timed-out runs consume attempts too. The invoking user
+needs repo write/admin permission to run a review (modal and direct MCP);
+a read-only contributor should ask a maintainer to run it.
 
 ## 3. Act on the verdict
 

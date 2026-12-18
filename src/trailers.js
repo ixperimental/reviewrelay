@@ -74,7 +74,16 @@ const FAMILY_ALIASES = {
 function normalizeFamily(v) {
   const s = String(v || '').trim().toLowerCase().replace(/[\s_]+/g, '-').replace(/^-+|-+$/g, '');
   if (!s) return null;
-  return FAMILY_ALIASES[s] || s;
+  if (FAMILY_ALIASES[s]) return FAMILY_ALIASES[s];
+  // Pattern fallback: declarations like `(family: mistral ai)` or
+  // `(family: claude sonnet)` contain a known family name but are not exact
+  // aliases. Canonicalise them to the pattern family ID — collapsing toward
+  // a known family is the safe direction (it can only widen same-family
+  // filtering, never narrow it). Genuinely unknown names pass through.
+  for (const [re, family] of FAMILY_PATTERNS) {
+    if (re.test(s)) return family;
+  }
+  return s;
 }
 
 /**

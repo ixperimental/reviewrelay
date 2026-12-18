@@ -59,4 +59,4 @@ Invoke-Git push origin demo/cross-review
 Write-Host ''
 Write-Host 'Cycle 2 fix pushed: demo/cross-review'
 Write-Host 'Next (browser): PR page -> ... menu -> "Request cross-family review"'
-Write-Host 'Expected reviewer: Muse Ember 1.1'
+Write-Host 'Expected reviewer: Muse Ember 1.1 if available (chain falls through to other families, never Mistral)'

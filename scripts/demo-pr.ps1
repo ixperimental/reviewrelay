@@ -6,14 +6,15 @@
   if the branch exists locally it is reused.
 
 .NOTES
-  Prereqs (owner, browser): Bitbucket workspace + test repo exist (see REVIEWRELAY-PLAN.md),
+  Prereqs (owner, browser): Bitbucket workspace + test repo exist,
   and `forge install` has completed against that workspace.
   Usage:
     .\scripts\demo-pr.ps1 -RepoUrl https://bitbucket.org/<workspace>/<repo>.git
-  Demo pairing (see DEMO-SCRIPT.md):
+  Demo pairing:
     Built-by: codestral-latest (Mistral Vibe)
-    Reviewed-by: Muse Ember 1.1 (different family; chain is Muse first,
-             Mistral second — same-family is always filtered out)
+    Reviewed-by: Muse Ember 1.1 (different family; chain tries Muse
+             first, then other OpenRouter :free families, then Mistral
+             direct, then Forge Claude — same-family is always filtered)
   The fix commit (demo-fix.ps1) keeps the same Mistral builder trailer so the
   re-review after the fix is also Muse-reviewed.
 #>

@@ -5,7 +5,7 @@
   "description": "ReviewRelay — cross-family PR review Forge app with Rovo MCP tools (Codegeist 2026, T-003)",
   "main": "src/index.js",
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --test \"test/*.test.js\"",
     "lint:manifest": "npx --yes @forge/cli@16.1.0 lint"
   },
   "dependencies": {

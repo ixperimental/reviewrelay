@@ -7,6 +7,7 @@
 
 const api = require('@forge/api');
 const { runCrossReview, getStoredVerdict, canonicalRepoUuidFor, buildPrContext } = require('./core');
+const bb = require('./bitbucket');
 
 /**
  * MCP/Rovo-action invocations run in the invoking user's context:
@@ -65,6 +66,24 @@ async function requestCrossReviewHandler(req) {
   const { workspaceUuid, repoUuid, prId, force } = mcpContext(req);
   if (!workspaceUuid || !repoUuid || !prId) {
     return { error: 'workspaceUuid, repoUuid and prId are required.' };
+  }
+  // Run-permission gate, mirroring the modal resolvers (gate.js
+  // requireRunPermission): the review spends the app-global provider key
+  // before any asUser() Bitbucket write is attempted, so without this check
+  // any user able to invoke the action could burn provider quota (bounded
+  // only by the per-head attempt cap) on arbitrary PRs. Verified as the
+  // INVOKING user; unverifiable permission fails closed.
+  let permission = null;
+  try {
+    permission = await bb.currentUserRepoPermission(workspaceUuid, repoUuid, userClient());
+  } catch (e) {
+    return { error: `Could not verify your repository permission (${e.message}); review refused.`, code: 'run_permission_unverifiable' };
+  }
+  if (permission !== 'write' && permission !== 'admin') {
+    return {
+      error: `Only users with write or admin permission on this repository can run a review (your permission: ${permission || 'none'}). Ask a maintainer to run it.`,
+      code: 'run_forbidden',
+    };
   }
   try {
     const record = await runCrossReview({ workspaceUuid, repoUuid, prId, force, timeoutMs: ACTION_TIMEOUT_MS, bitbucketClient: userClient() });

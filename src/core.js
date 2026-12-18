@@ -17,7 +17,15 @@ const { kvs } = require('@forge/kvs');
 // Node-only unit tests have no Forge storage runtime. Keep their lock state
 // process-local; deployed Forge invocations always use atomic hosted KVS.
 const localReviewLocks = new Map();
-const { builderFromCommits, isCrossFamily } = require('./trailers');
+const { builderFromCommits, isCrossFamily, normalizeFamily } = require('./trailers');
+
+/** Canonicalise stored family strings (legacy records may hold pre-alias
+ * spellings like "claude" or "mistral-ai") so gate comparisons always run
+ * on current family IDs. Idempotent for records written by this build. */
+function canonicalFamilies(list, fallbackSingular) {
+  const raw = Array.isArray(list) && list.length ? list : (fallbackSingular ? [fallbackSingular] : []);
+  return [...new Set(raw.map((f) => normalizeFamily(f) || String(f)).filter(Boolean))];
+}
 const {
   reviewWithFallback, pickReviewer, cleanInline, chunkDiff, aggregateReviews, runReview,
   diffAnchorIndex, resolveDiffAnchor, FORGE_REVIEWER_CANDIDATE,
@@ -32,6 +40,19 @@ const MAX_DIFF_CHARS = 60000; // stay well inside free-model context + request b
 // partial chunks that are then discarded.
 const MAX_DIFF_TOTAL_CHARS = 2000000;
 const VERDICT_TTL_MS = 24 * 60 * 60 * 1000; // a verdict older than this does not pass the gate (block mode)
+
+/**
+ * Freshness for stored verdicts: age within [0, TTL]. The lower bound
+ * matters — a future-dated record has negative age, which is trivially
+ * `<= TTL`, so without it a mis-dated (or tampered) verdict dated years
+ * ahead would satisfy the gate/cache forever instead of expiring.
+ */
+function isFreshVerdict(createdAt, nowMs) {
+  const t = new Date(createdAt).getTime();
+  if (!Number.isFinite(t)) return false;
+  const ageMs = (nowMs == null ? Date.now() : nowMs) - t;
+  return ageMs >= 0 && ageMs <= VERDICT_TTL_MS;
+}
 
 // Tail reserve (H-2, 2026-12-17 review): seconds held back from the run
 // deadline for the post-review comment + KVS writes inside the caller's
@@ -273,19 +294,14 @@ function evaluateGate({ record, forgeRecord, currentHeadSha, hasAiTrailer, build
       ? { success: true, applicable: true, message: 'No cross-family review yet (warn mode: merge allowed). Run "Request cross-family review".' }
       : { success: false, applicable: true, message: 'No cross-family review yet. Use the PR menu: "Request cross-family review".' };
   }
-  const ageMs = nowMs - new Date(record.createdAt).getTime();
-  const fresh = Number.isFinite(ageMs) && ageMs <= VERDICT_TTL_MS;
+  const fresh = isFreshVerdict(record.createdAt, nowMs);
   const shaMatches = Boolean(record.headSha) && Boolean(currentHeadSha) && record.headSha === currentHeadSha;
   // Cross-family = reviewer differs from EVERY builder family on the PR
   // (legacy records only carry the dominant builderFamily).
-  const recordBuilderFamilies = Array.isArray(record.builderFamilies) && record.builderFamilies.length
-    ? record.builderFamilies
-    : (record.builderFamily ? [record.builderFamily] : []);
+  const recordBuilderFamilies = canonicalFamilies(record.builderFamilies, record.builderFamily);
   // Every reviewer family that touched this PR (chunked reviews can span
   // families on fallthrough) must differ from every builder family.
-  const recordReviewerFamilies = Array.isArray(record.reviewerFamilies) && record.reviewerFamilies.length
-    ? record.reviewerFamilies
-    : (record.reviewerFamily ? [record.reviewerFamily] : []);
+  const recordReviewerFamilies = canonicalFamilies(record.reviewerFamilies, record.reviewerFamily);
   const crossFamily = Boolean(
     recordReviewerFamilies.length && recordBuilderFamilies.length
     && recordReviewerFamilies.every((f) => !recordBuilderFamilies.includes(f))
@@ -332,15 +348,10 @@ function evaluateGate({ record, forgeRecord, currentHeadSha, hasAiTrailer, build
  */
 function forgePassSatisfiesGate(forgeRecord, currentHeadSha, nowMs) {
   if (!forgeRecord || forgeRecord.verdict !== 'APPROVE' || forgeRecord.placeholder) return false;
-  const ageMs = nowMs - new Date(forgeRecord.createdAt).getTime();
-  const fresh = Number.isFinite(ageMs) && ageMs <= VERDICT_TTL_MS;
+  const fresh = isFreshVerdict(forgeRecord.createdAt, nowMs);
   const shaMatches = Boolean(forgeRecord.headSha) && Boolean(currentHeadSha) && forgeRecord.headSha === currentHeadSha;
-  const builderFamilies = Array.isArray(forgeRecord.builderFamilies) && forgeRecord.builderFamilies.length
-    ? forgeRecord.builderFamilies
-    : (forgeRecord.builderFamily ? [forgeRecord.builderFamily] : []);
-  const reviewerFamilies = Array.isArray(forgeRecord.reviewerFamilies) && forgeRecord.reviewerFamilies.length
-    ? forgeRecord.reviewerFamilies
-    : (forgeRecord.reviewerFamily ? [forgeRecord.reviewerFamily] : []);
+  const builderFamilies = canonicalFamilies(forgeRecord.builderFamilies, forgeRecord.builderFamily);
+  const reviewerFamilies = canonicalFamilies(forgeRecord.reviewerFamilies, forgeRecord.reviewerFamily);
   const crossFamily = Boolean(
     reviewerFamilies.length && builderFamilies.length
     && reviewerFamilies.every((f) => !builderFamilies.includes(f))
@@ -406,13 +417,16 @@ async function getForgeVerdict(workspaceUuid, repoUuid, prId) {
 }
 
 /**
- * Pass 2 — Forge LLM second opinion (owner decision 2026-12-15):
- * INFORMATIONAL ONLY. It never affects the gate verdict or the primary
- * record fields; failures/timeouts are disclosed in the scorecard and the
- * primary verdict stands. Skipped when any builder family is Anthropic
- * Claude (Forge LLMs catalog is Claude-only — same-family). If the primary
- * pass itself fell through to the Forge candidate, its result is reused
- * instead of paying for a duplicate call.
+ * Pass 2 — Forge LLM second opinion (owner decision 2026-12-15, revised
+ * 2026-12-18): inside a combined run it never alters the primary verdict
+ * or record fields (failures/timeouts are disclosed in the scorecard and
+ * the primary verdict stands). Its STANDALONE record (runForgeOnly) is a
+ * different matter: a real, fresh, head-matching cross-family Forge
+ * APPROVE satisfies the merge gate for non-Claude builders (see
+ * forgePassSatisfiesGate); placeholders never do. Skipped when any
+ * builder family is Anthropic Claude (Forge LLMs catalog is Claude-only
+ * — same-family). If the primary pass itself fell through to the Forge
+ * candidate, its result is reused instead of paying for a duplicate call.
  */
 async function runForgePass({ chunks, builder, builderFamilies, primaryReview, deadlineMs, forgeChat }) {
   if ((builderFamilies || []).includes(FORGE_REVIEWER_CANDIDATE.family)) {
@@ -504,7 +518,8 @@ function renderRovoPassSection() {
 /**
  * Standalone Forge-only run (modal "Run Forge LLM review" button):
  * executes ONLY pass 2, stores it under its own key, posts its own
- * informational comment. Never reads or writes the gate verdict record.
+ * comment. Never reads or writes the primary gate verdict record (its
+ * own record can satisfy the gate — see forgePassSatisfiesGate).
  * Attempt-capped per head SHA (MAX_ATTEMPTS_PER_SHA) like the primary path.
  */
 async function runForgeOnly({ workspaceUuid, repoUuid, prId, force = false, timeoutMs, bitbucketClient, forgeChat }) {
@@ -546,8 +561,7 @@ async function runForgeOnly({ workspaceUuid, repoUuid, prId, force = false, time
     ? await getForgeAttemptsForSha(wsSeg, canonicalRepoUuid, prId, headSha, existing)
     : 0;
   if (existing && headSha && existing.headSha === headSha && !force) {
-    const ageMs = Date.now() - new Date(existing.createdAt).getTime();
-    if (Number.isFinite(ageMs) && ageMs <= VERDICT_TTL_MS) {
+    if (isFreshVerdict(existing.createdAt)) {
       return { ...existing, cached: true, attempts: Math.max(priorAttempts, 1) };
     }
   }
@@ -629,7 +643,7 @@ async function runForgeOnly({ workspaceUuid, repoUuid, prId, force = false, time
     '',
     `- **Builder:** ${builderDisplay} (${familiesDisplay})`,
     `- **Reviewer:** ${cleanInline(record.reviewerModel, 300)} (${FORGE_REVIEWER_CANDIDATE.family}) via forge`
-      + (record.reviewerRequestId ? ` · request ${record.reviewerRequestId}` : ''),
+      + (record.reviewerRequestId ? ` · request ${cleanInline(record.reviewerRequestId, 200)}` : ''),
     `- **Head:** ${headSha ? headSha.slice(0, 12) : '(unknown)'}`,
     ...(chunks.length > 1 ? [`- **Diff:** reviewed in full in ${chunks.length} chunk(s) (${String(diffRaw).length} chars)`] : []),
     ...(headSha ? [`- **Attempts:** ${record.attempts}/${MAX_ATTEMPTS_PER_SHA} for this head`] : []),
@@ -703,18 +717,22 @@ async function runCrossReview({ workspaceUuid, repoUuid, prId, force = false, ti
     ? await getAttemptsForSha(wsSeg, canonicalRepoUuid, prId, headSha, existingVerdict, history)
     : 0;
   if (headSha && existingVerdict && existingVerdict.headSha === headSha && !force) {
-    const ageMs = Date.now() - new Date(existingVerdict.createdAt).getTime();
-    const fresh = Number.isFinite(ageMs) && ageMs <= VERDICT_TTL_MS;
-    const existingFamilies = Array.isArray(existingVerdict.builderFamilies) && existingVerdict.builderFamilies.length
-      ? existingVerdict.builderFamilies
-      : (existingVerdict.builderFamily ? [existingVerdict.builderFamily] : []);
-    const existingReviewers = Array.isArray(existingVerdict.reviewerFamilies) && existingVerdict.reviewerFamilies.length
-      ? existingVerdict.reviewerFamilies
-      : (existingVerdict.reviewerFamily ? [existingVerdict.reviewerFamily] : []);
+    const fresh = isFreshVerdict(existingVerdict.createdAt);
+    const existingFamilies = canonicalFamilies(existingVerdict.builderFamilies, existingVerdict.builderFamily);
+    const existingReviewers = canonicalFamilies(existingVerdict.reviewerFamilies, existingVerdict.reviewerFamily);
     const crossFromAll = existingReviewers.length > 0
       && existingReviewers.every((f) => builderFamilies.every((b) => b !== f));
     const sameBuilders = existingFamilies.length === builderFamilies.length && builderFamilies.every((f) => existingFamilies.includes(f));
-    if (fresh && sameBuilders && crossFromAll && (existingVerdict.verdict === 'APPROVE' || existingVerdict.verdict === 'REQUEST_CHANGES')) {
+    // Only GATE-ELIGIBLE records may be served from cache: a legacy
+    // truncated record (or a placeholder, or an incomplete-coverage record)
+    // blocks the gate by design — serving it as the cached verdict would
+    // make every non-force re-run (the modal) return the same blocking
+    // record forever, with no way to obtain a fresh review at this head.
+    // Such records fall through to a real re-review (attempt-cap bound).
+    const gateEligible = !existingVerdict.placeholder
+      && !existingVerdict.diffTruncated
+      && existingVerdict.diffComplete !== false;
+    if (fresh && gateEligible && sameBuilders && crossFromAll && (existingVerdict.verdict === 'APPROVE' || existingVerdict.verdict === 'REQUEST_CHANGES')) {
       return { ...existingVerdict, cached: true, attempts: Math.max(priorAttempts, 1) };
     }
   }
@@ -729,7 +747,7 @@ async function runCrossReview({ workspaceUuid, repoUuid, prId, force = false, ti
     throw attemptLimitError(headSha);
   }
 
-  const reviewer = pickReviewer(builderFamilies);
+  const reviewer = pickReviewer(builderFamilies, undefined, { apiKeys: await getApiKeys(), forgeChat });
   if (!reviewer) {
     const err = new Error(`No reviewer family available (builder families: ${builderFamilies.join(', ')})`);
     err.code = 'no_reviewer';
@@ -894,7 +912,7 @@ async function runCrossReview({ workspaceUuid, repoUuid, prId, force = false, ti
     '',
     `- **Builder:** ${builderDisplay} (${familiesDisplay})`,
     `- **Reviewer:** ${cleanInline(record.reviewerModel, 300)} (${(record.reviewerFamilies || []).map((f) => cleanInline(f, 200)).join(', ')}) via ${review.provider}` +
-      (record.reviewerRequestId ? ` · request ${record.reviewerRequestId}` : ''),
+      (record.reviewerRequestId ? ` · request ${cleanInline(record.reviewerRequestId, 200)}` : ''),
     '- **Mode:** cross-family review (declared families; different-family enforced)',
     mode === 'primary'
       ? '- **Reviews:** 1) ReviewRelay cross-family (gates merge) · 2) Forge LLM Claude (separate button — not run here) · 3) Rovo Code Reviewer (manual)'
@@ -1071,9 +1089,12 @@ async function buildPrContext({ workspaceUuid, repoUuid, prId, client }) {
     client
   );
   const identity = builderFromCommits(commits);
+  // Preview is configuration-aware (skips keyless providers / disabled
+  // Forge), but still only the FIRST CHOICE: live availability (429/404/
+  // served-model routing) is decided per run in reviewWithFallback.
   const reviewer = identity.hasUnknownBuilder
     ? null
-    : pickReviewer(identity.builderFamilies || identity.builderFamily);
+    : pickReviewer(identity.builderFamilies || identity.builderFamily, undefined, { apiKeys: await getApiKeys() });
   return {
     pullRequestId: prId,
     title: (pr && pr.title) || null,
@@ -1127,6 +1148,9 @@ module.exports = {
   appendAttempt,
   preservedForgeReview,
   evaluateGate,
+  isFreshVerdict,
+  canonicalFamilies,
+  getApiKeys,
   runForgePass,
   runForgeOnly,
   forgeVerdictKey,

@@ -61,9 +61,11 @@ never reviews its own work.
   stored in Forge KVS. Attempts per head SHA are capped (3) and recorded,
   so a verdict can't be shopped for.
 - The **Cross-family review merge check** blocks merging until a fresh
-  (<24h), head-SHA-matching, cross-family APPROVE exists. Any new push
-  makes the old verdict stale. Large diffs are reviewed in full per-file
-  chunks; a review that cannot cover the whole diff stores no verdict.
+  (<24h), head-SHA-matching, cross-family APPROVE exists (a real
+  Forge-pass APPROVE also qualifies for non-Claude builders, under the
+  same contract). Any new push makes the old verdict stale. Large diffs
+  are reviewed in full per-file chunks; a review that cannot cover the
+  whole diff stores no verdict.
 - Per-repo policy (`block` / `warn` / `off`) is set from the PR modal;
   human PRs (no trailer) are exempt by explicit policy.
 - Adoption is one line: agents stamp commits via the shipped
@@ -114,12 +116,14 @@ works without it.
    one-line preview (builder -> suggested cross-family reviewer · BLOCK),
    then a REQUEST_CHANGES comment with the actual reviewer model + request
    ID recorded. The separate blue **Run Forge LLM review** button below
-   the main Run executes the separate Forge pass **live** (v10.30.0):
+   the main Run executes the separate Forge pass (real calls only when
+   enabled via the `REVIEWRELAY_FORGE_LLM_ENABLED` app variable in the
+   deployed app; otherwise a disclosed placeholder verdict):
    it is pinned to the Claude family, so on a non-Claude-built PR a real
    APPROVE from it is genuinely cross-family and satisfies the merge gate;
-   on a Claude-built PR it is a same-family second opinion and cannot gate.
-   It posts its own standalone comment; gate unchanged by the button press
-   itself. **How to compare with Rovo** (lower on the panel) shows manual
+   on a Claude-built PR it is skipped and disclosed (same-family catalog),
+   storing nothing and posting no comment. It posts its own standalone
+   comment and never modifies the primary verdict record. **How to compare with Rovo** (lower on the panel) shows manual
    steps for running Rovo Code Reviewer yourself and comparing — ReviewRelay
    cannot invoke Rovo, and no comment is posted by that button.
 5. Fix the bug, push (same trailer). Expect: merge blocked — the stored
@@ -163,13 +167,15 @@ works without it.
   product paths.
 - Reviewer calls use owner-configured provider keys held in Forge app
   variables; judges need no keys or extra configuration.
-- The Forge LLM pass is **live but family-pinned** (v10.30.0): it always
-  reviews with the Claude family via the owner's Forge LLM entitlement. On a
-  non-Claude-built PR its real APPROVE satisfies the merge gate (it is a
-  genuinely cross-family review under the same contract as the primary:
-  fresh, head-SHA-matching, full-diff coverage); on a Claude-built PR it is
-  a same-family second opinion and cannot gate. Judges need no
-  configuration for it.
+- The Forge LLM pass is **family-pinned and opt-in**: real calls happen
+  only when the deployed app sets `REVIEWRELAY_FORGE_LLM_ENABLED=true`
+  (usage billed to the app developer; when unset the pass returns a
+  disclosed placeholder that can never gate). It always reviews with the
+  Claude family. On a non-Claude-built PR its real APPROVE satisfies the
+  merge gate (it is a genuinely cross-family review under the same
+  contract as the primary: fresh, head-SHA-matching, full-diff
+  coverage); on a Claude-built PR it is skipped and disclosed (never
+  stored). Judges need no configuration for either mode.
 - Optional and **separate from ReviewRelay**: judges/users may also connect
   their own MCP client to Atlassian’s Rovo MCP server
   (`https://mcp.atlassian.com/v2/mcp`) to explore linked PR/Jira context.
@@ -194,8 +200,11 @@ works without it.
       Live dev webtrigger smoke: invalid policy 400, warn↔block toggle under
       canonical repo UUID, X-token precedence 200, live fresh run-review
       APPROVE (Nemotron fallback, placeholder Forge pass) + cached rerun;
-      prod deploy ✔ and installs Up-to-date. CR #1 (resolver authorization
-      hardening) remains a documented post-hackathon limitation.
+      prod deploy ✔ and installs Up-to-date. CR #1 (run authorization) was
+      addressed in the 2026-12-18 batch: modal Run buttons require
+      repo write/admin (verified as the invoking user) and the MCP
+      `request-cross-review` action applies the same check — deployment
+      of that batch is tracked in TODO.md (P0).
 - [ ] Fresh-workspace judge test with the script above, from a clean
       Atlassian account; record date / account / prod version / result.
       (Prior prod-v2.1.0 pass on reviewrelay-judge-sandbox predates this build.)

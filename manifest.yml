@@ -116,6 +116,10 @@ modules:
           description: Whether every Built-by trailer family is identifiable.
           nullable: false
           type: boolean
+        error:
+          description: Error message when the lookup failed (error-shaped responses carry error instead of the fields above).
+          nullable: true
+          type: string
       outputContext:
         entityName: PullRequest
         outputType: OBJECT
@@ -255,6 +259,10 @@ modules:
           type: string
         message:
           description: Human-readable message when no verdict exists yet.
+          nullable: true
+          type: string
+        error:
+          description: Error message when the lookup failed (error-shaped responses carry error instead of the fields above).
           nullable: true
           type: string
       outputContext:

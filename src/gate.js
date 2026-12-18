@@ -30,6 +30,7 @@ const {
   POLICY_MODES,
   getStoredVerdict,
   getForgeVerdict,
+  getApiKeys,
   canonicalRepoUuidFor,
   canonicalPolicyRepo,
   buildPrContext,
@@ -125,7 +126,9 @@ async function getReviewContext(req) {
   return {
     workspaceUuid: c.workspaceUuid,
     repositoryUuid: c.repoUuid,
-    pullRequestId: c.prId,
+    // Same positive-integer normalisation as every other handler: a raw
+    // Number(pr.id) here let 1.5 / -1 / NaN flow to the frontend.
+    pullRequestId: normalizePrId(c.prId),
   };
 }
 
@@ -152,8 +155,11 @@ async function getPolicyInfo(req) {
     ]);
     const identity = builderFromCommits(commits);
     const mode = resolvePolicyMode(await getPolicyMode(workspaceRef, canonicalRepo));
+    // Configuration-aware preview: skip candidates with no provider key /
+    // disabled Forge. Still first choice only — live fallthrough (429 etc.)
+    // is decided at run time; the served model is recorded in the verdict.
     const reviewer = identity.builderFamily && !identity.hasUnknownBuilder
-      ? pickReviewer(identity.builderFamilies || identity.builderFamily) : null;
+      ? pickReviewer(identity.builderFamilies || identity.builderFamily, undefined, { apiKeys: await getApiKeys() }) : null;
     const currentHeadSha =
       bb.prHeadSha(resolved.pr) || (commits[0] && commits[0].hash) || null;
     const ageMs = record ? Date.now() - new Date(record.createdAt).getTime() : null;
@@ -231,8 +237,10 @@ function withTimeout(promise, ms, label) {
       err.status = 503;
       reject(err);
     }, ms);
-    // Do not keep the process alive solely for this timer.
-    if (t && typeof t.unref === 'function') t.unref();
+    // Deliberately NOT unref'd: the timer is cleared in `finally` when the
+    // wrapped promise settles, and when the wrapped promise hangs this timer
+    // is the only thing that can reject the race. An unref'd timer let the
+    // event loop drain first (tests cancelled / hanging awaits never fired).
   });
   // Clear the timer as soon as the wrapped promise settles, so warm Forge
   // containers do not accumulate dangling 24s/52s timers (2026-12-18 review).
@@ -280,7 +288,16 @@ async function requireRunPermission(workspaceRef, repoRef) {
   return null;
 }
 
+/** Remaining resolver budget measured from handler entry. The permission
+ * check runs BEFORE runCrossReview/runForgeOnlyCore anchor their own
+ * deadlines, so handing them a fresh full RESOLVER_TIMEOUT_MS after that
+ * round-trip could overrun the 25s platform cap mid-store. */
+function resolverBudgetRemaining(startedAt) {
+  return RESOLVER_TIMEOUT_MS - (Date.now() - startedAt);
+}
+
 async function runReview(req) {
+  const startedAt = Date.now();
   try {
     const c = extractContext(req);
     // Custom UI frontend passes explicit identifiers in the invoke payload.
@@ -291,23 +308,27 @@ async function runReview(req) {
     if (!repoUuid || !prId) {
       return {
         success: false,
-        error: `Missing PR context (repoUuid=${repoUuid}, prId=${prId}, ws=${workspaceUuid}). Context keys=${JSON.stringify(Object.keys((req && req.context) || {}))} extension keys=${JSON.stringify(Object.keys((((req && req.context) || {}).extension) || {}))}`,
+        error: `Missing PR context (repoUuid=${repoUuid}, prId=${prId}, ws=${workspaceUuid}).`,
       };
     }
     const refused = await requireRunPermission(workspaceUuid, repoUuid);
     if (refused) return refused;
+    const budgetMs = resolverBudgetRemaining(startedAt);
+    if (budgetMs <= 1000) {
+      return { success: false, code: 'timeout', error: 'timeout: repository permission check consumed the resolver budget; try again' };
+    }
     const record = await withTimeout(
       runCrossReview({
         workspaceUuid, // may be null -> core fails fast with a clear error
         repoUuid,
         prId,
         force: parseForce(p.force),
-        timeoutMs: RESOLVER_TIMEOUT_MS,
+        timeoutMs: budgetMs,
         // Modal main Run is PRIMARY-ONLY (2026-12-15): Forge pass 2 has its
         // own button/handler below. MCP/webtrigger callers keep 'combined'.
         mode: 'primary',
       }),
-      RESOLVER_TIMEOUT_MS,
+      budgetMs,
       'runReview'
     );
     return {
@@ -392,12 +413,14 @@ async function setPolicyModeResolver(req) {
 }
 
 /**
- * Modal Forge-only button: informational pass 2 on its own (separate
- * storage + comment, never touches the gate record). Always force=true
+ * Modal Forge-only button: pass 2 on its own (separate storage +
+ * comment; never touches the primary gate record, though its own record
+ * can satisfy the gate for non-Claude builders). Always force=true
  * from the frontend so repeated clicks re-run until the per-head cap (3)
  * returns the stored Forge verdict with attemptLimitReached.
  */
 async function runForgeOnly(req) {
+  const startedAt = Date.now();
   try {
     const c = extractContext(req);
     const p = (req && req.payload) || {};
@@ -412,15 +435,19 @@ async function runForgeOnly(req) {
     }
     const refused = await requireRunPermission(workspaceUuid, repoUuid);
     if (refused) return refused;
+    const budgetMs = resolverBudgetRemaining(startedAt);
+    if (budgetMs <= 1000) {
+      return { success: false, code: 'timeout', error: 'timeout: repository permission check consumed the resolver budget; try again' };
+    }
     const record = await withTimeout(
       runForgeOnlyCore({
         workspaceUuid,
         repoUuid,
         prId,
         force: parseForce(p.force),
-        timeoutMs: RESOLVER_TIMEOUT_MS,
+        timeoutMs: budgetMs,
       }),
-      RESOLVER_TIMEOUT_MS,
+      budgetMs,
       'runForgeOnly'
     );
     return {
@@ -532,6 +559,13 @@ function webtriggerToken(event) {
       const u = new URL(event.url || event.requestUrl || event.path, 'https://webtrigger.invalid');
       query = Object.fromEntries(u.searchParams.entries());
     } catch { query = {}; }
+  }
+  // Some runtimes deliver query values as single-element arrays; flatten
+  // so downstream String()/Number() coercions see scalars, not "a,b".
+  if (query && typeof query === 'object') {
+    for (const k of Object.keys(query)) {
+      if (Array.isArray(query[k])) query[k] = query[k][0];
+    }
   }
   const body = (event && event.body) || {};
   let parsedBody = body;
@@ -756,4 +790,4 @@ async function webtriggerHandler(event) {
   }
 }
 
-module.exports = { resolverHandler, mergeCheckHandler, webtriggerHandler, extractContext, parseWorkspaceSlugFromLocation, parseForce, webtriggerToken, setPolicyModeResolver, tokenTierFor, tokenMatches, COMPANION_ACTIONS, withTimeout, normalizePrId, requireRunPermission, runReviewResolver: runReview, runForgeOnlyResolver: runForgeOnly };
+module.exports = { resolverHandler, mergeCheckHandler, webtriggerHandler, extractContext, parseWorkspaceSlugFromLocation, parseForce, webtriggerToken, setPolicyModeResolver, tokenTierFor, tokenMatches, COMPANION_ACTIONS, withTimeout, normalizePrId, requireRunPermission, resolverBudgetRemaining, runReviewResolver: runReview, runForgeOnlyResolver: runForgeOnly };

@@ -97,11 +97,16 @@ function cleanInline(v, max) {
   let collapsed = String(v == null ? '' : v)
     .replace(/\s*\n\s*/g, ' ')
     .replace(/`/g, "'")
+    // Escaping '[' alone breaks link/image syntax; ']' needs no escape.
     .replace(/\[/g, '\\[');
   while (/^\s*(#{1,6}\s|>\s?|[-+*]\s|\d+[.)]\s)/.test(collapsed)) {
     collapsed = collapsed.replace(/^\s*(#{1,6}\s|>\s?|[-+*]\s|\d+[.)]\s)/, '');
   }
   collapsed = collapsed.trim();
+  // after marker stripping (which needs raw leading '>'): neutralise raw
+  // HTML metachars so reviewer/builder text cannot inject markup such as
+  // <img onerror> into the audit comment.
+  collapsed = collapsed.replace(/</g, '\\<').replace(/>/g, '\\>');
   return capText(collapsed, max);
 }
 
@@ -177,15 +182,36 @@ function renderReviewMarkdown(review) {
   return lines.join('\n');
 }
 
+/** Whether a candidate is statically configured to be callable at all:
+ * provider key present (legacy single apiKey counts for OpenRouter only),
+ * or the Forge candidate while the Forge LLM pass is enabled. Mirrors the
+ * hasKey test in reviewWithFallback so previews (getPolicyInfo /
+ * buildPrContext) never suggest a candidate the run would skip unread.
+ * NOTE: this is configuration, not live availability — a configured
+ * candidate can still 429/404/mismatch at run time and fall through,
+ * which is why previews are labelled "first choice". */
+function candidateConfigured(candidate, opts) {
+  const provider = candidate.provider || 'openrouter';
+  if (provider === 'forge') return forgeLlmEnabled(opts && opts.forgeChat);
+  const keys = (opts && opts.apiKeys) || {};
+  return Boolean(keys[provider] || (provider === 'openrouter' && opts && opts.apiKey));
+}
+
 /**
  * Pick the first reviewer in the chain whose family differs from the builder.
  * Unknown builder family returns null (fail closed — never guess).
+ * When opts carry credential context ({apiKeys} / {apiKey} / {forgeChat}),
+ * candidates that are not configured are skipped too; without it, this
+ * stays the pure preference-order pick used by legacy callers/tests.
  */
 function pickReviewer(builderFamily, chain = REVIEWER_CHAIN, opts = {}) {
   const families = builderFamiliesOf(builderFamily, opts);
   if (!families.length) return null;
+  const filterConfigured = Boolean(opts && (opts.apiKeys !== undefined || opts.apiKey !== undefined || opts.forgeChat !== undefined));
   for (const candidate of chain) {
-    if (!families.includes(candidate.family)) return candidate;
+    if (families.includes(candidate.family)) continue;
+    if (filterConfigured && !candidateConfigured(candidate, opts)) continue;
+    return candidate;
   }
   return null;
 }
@@ -317,7 +343,9 @@ async function runForgeReview({ reviewer, forgeChat, userContent, timeoutMs }) {
             err.provider = 'forge';
             reject(err);
           }, timeoutMs);
-          if (timer && typeof timer.unref === 'function') timer.unref();
+          // Deliberately NOT unref'd (same rationale as gate.withTimeout):
+          // cleared in `finally` below; an unref'd timer can let the event
+          // loop drain before the timeout ever fires.
         }),
       ]);
     } else {
@@ -405,6 +433,7 @@ async function runReview({ apiKeys, apiKey, diff, builder, reviewer, fetchImpl, 
     const err = new Error(`${provider} request failed: ${e.message}`);
     err.code = e && e.name === 'AbortError' ? 'timeout' : 'network_error';
     err.status = e && e.name === 'AbortError' ? 503 : undefined;
+    err.provider = provider;
     throw err;
   }
   let text;
@@ -478,7 +507,6 @@ async function reviewWithFallback(opts) {
     throw err;
   }
 
-  const keys = opts.apiKeys || {};
   // Overall provider budget across candidates; each attempt gets only the
   // time remaining so a slow first candidate can't blow the caller's
   // platform timeout (resolver 25s / webtrigger+action 55s in Forge).
@@ -486,14 +514,11 @@ async function reviewWithFallback(opts) {
   let lastErr;
   for (const candidate of chain) {
     const provider = candidate.provider || 'openrouter';
-    // Legacy single-key callers: apiKey counts as the OpenRouter key only.
-    // Forge candidate: needs no key when enabled (REVIEWRELAY_FORGE_LLM_ENABLED
-    // or injected forgeChat); while disabled it is skipped entirely so a
-    // placeholder verdict can never enter the primary (gating) chain.
-    const hasKey = provider === 'forge'
-      ? forgeLlmEnabled(opts.forgeChat)
-      : (keys[provider] || (provider === 'openrouter' && opts.apiKey));
-    if (!hasKey) continue; // e.g. Mistral not configured -> skip, don't fail
+    // Same configured-candidate test the previews use (candidateConfigured):
+    // legacy apiKey counts for OpenRouter only; Forge needs no key when
+    // enabled, and while disabled it is skipped entirely so a placeholder
+    // verdict can never enter the primary (gating) chain.
+    if (!candidateConfigured(candidate, opts)) continue; // e.g. Mistral not configured -> skip, don't fail
     const remaining = deadline ? deadline - Date.now() : undefined;
     if (deadline && remaining <= 1000) {
       const err = new Error('Reviewer timeout budget exhausted before fallback candidate');
@@ -508,13 +533,17 @@ async function reviewWithFallback(opts) {
       return res;
     } catch (e) {
       lastErr = e;
-      // Fall through on rate-limit, billing, forbidden (egress 403),
-      // unavailable/unknown model (404), availability (502/503), transport
-      // failures, and empty/invalid responses — one blocked provider must
-      // not kill the review. Note the on-the-wire fetch catch tags transport
-      // failures as network_error with no HTTP status.
+      // Fall through on rate-limit (429), billing (402), auth (401 — e.g.
+      // an invalid OpenRouter key must not block a configured Mistral
+      // candidate), forbidden (egress 403), unavailable/unknown model
+      // (404), request timeout (408), bad request (400 — one candidate
+      // rejecting params/max_tokens must not kill the chain; if every
+      // candidate 400s the last error still surfaces), availability
+      // (502/503), transport failures, and empty/invalid responses.
+      // Note the on-the-wire fetch catch tags transport failures as
+      // network_error with no HTTP status.
       const fallthrough =
-        [429, 402, 403, 404, 502, 503].includes(e.status) ||
+        [400, 401, 408, 429, 402, 403, 404, 502, 503].includes(e.status) ||
         e.code === 'network_error' ||
         e.code === 'empty_response' ||
         e.code === 'invalid_response' ||
@@ -670,8 +699,18 @@ function chunkDiff(diffText, maxChars = 60000) {
     const files = filesOfSection(section);
     if (section.length > limit) {
       flush();
-      for (let i = 0; i < section.length; i += limit) {
-        chunks.push({ text: section.slice(i, i + limit), files });
+      for (let i = 0; i < section.length;) {
+        let end = Math.min(i + limit, section.length);
+        // Never split a UTF-16 surrogate pair across chunks (a lone
+        // surrogate half is unencodable downstream): if the slice would
+        // end on a high surrogate, move that code point to the next chunk.
+        if (end < section.length) {
+          const code = section.charCodeAt(end - 1);
+          if (code >= 0xd800 && code <= 0xdbff) end -= 1;
+        }
+        if (end <= i) end = Math.min(i + limit, section.length); // degenerate guard
+        chunks.push({ text: section.slice(i, end), files });
+        i = end;
       }
       continue;
     }
@@ -752,6 +791,7 @@ module.exports = {
   PROVIDER_ENDPOINTS,
   SYSTEM_PROMPT,
   pickReviewer,
+  candidateConfigured,
   runReview,
   reviewWithFallback,
   builderFamiliesOf,

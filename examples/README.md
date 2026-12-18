@@ -2,7 +2,10 @@
 
 ## Demo videos and script
 
-All demo video assets and the narration script live in this folder:
+All demo video assets and the narration script live in this folder on the
+owner's machine — they are **gitignored and not present in a fresh clone**
+(they ship with the Codegeist Devpost submission; the public YouTube link
+on the submission form is canonical):
 
 - `DEMO-SCRIPT.md` — time-coded shot table + voiceover script (tight-cut timings in Table 1)
 - `rr-demo-voiced-v3-tight.mp4` — **submission cut** (3:04, AI narration, en-US-ChristopherNeural, −16 LUFS)
@@ -30,7 +33,7 @@ Setup (owner, once per target repo):
 
 1. In the Forge app (development env), make sure these app variables are set:
    `OPENROUTER_API_KEY`, `REVIEWRELAY_TRIGGER_TOKEN`
-   (`forge variables set ...` — never commit values; see HANDOVER §7).
+   (`forge variables set ...` — never commit values).
 2. Get the webtrigger URL for key `reviewrelay-run-review` (shown by
    `forge deploy` output / Developer Console).
 3. In the target repo: **Repository settings → Repository variables** — add as
@@ -46,8 +49,9 @@ Behavior:
 - **Policy guard:** if the repo policy is `off`, it skips entirely.
 - **Dedupe:** if a verdict already exists for the current head SHA
   (`BITBUCKET_COMMIT`), it skips — no duplicate comments/quota burn on re-runs.
-- **Cost cap:** the diff sent to the reviewer is capped server-side
-  (`MAX_DIFF_CHARS` in `../src/core.js`).
+- **Cost cap:** diffs over `MAX_DIFF_TOTAL_CHARS` (2M chars) are refused
+  server-side before any provider spend (`../src/core.js`); within that,
+  each reviewer call sees a ≤60k-char chunk (`MAX_DIFF_CHARS`).
 
 This is the pre-hackathon stand-in for a native PR trigger. Post-hackathon,
 Forge consumer events (pullrequest created/updated) would replace it
