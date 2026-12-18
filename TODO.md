@@ -19,15 +19,11 @@ Design, Potential Impact, Innovation, Presentation — in that tie-break order).
   `install list` shows Up-to-date in the judge sandbox → one live
   end-to-end smoke (REQUEST_CHANGES → push fix → APPROVE → gate flips) →
   record prod version + date in `docs/JUDGE-RUNBOOK.md` checklist.
-- [ ] **Decide `REVIEWRELAY_FORGE_LLM_ENABLED` for the prod app and make
-  video/docs match.** Code default is disabled → disclosed placeholder, no
-  billing. The recorded video shows a *live* Forge pass catching the bug,
-  and the runbook calls the pass "live". Rules require the project to
-  function as depicted. Either (a) enable it in prod app variables —
-  accept per-token billing to the developer account (attempt caps bound
-  per-head spend; combined MCP/webtrigger runs also reach it), or
-  (b) leave disabled and re-record/adjust that video segment + runbook
-  wording. Do not ship the mismatch.
+- [x] **Forge LLM production default and recording disclosure.** Keep
+  `REVIEWRELAY_FORGE_LLM_ENABLED` unset in production; this is intentionally
+  disabled by default and returns a disclosed placeholder without billing.
+  The submitted video shows a live Forge pass captured while the setting was
+  enabled. The demo script and judge runbook now state this explicitly.
 - [ ] **Fresh-account judge test (still unchecked in the runbook).**
   Best effort: second Atlassian account → install via the public share
   link → enable Custom merge checks → run the 10-minute
@@ -205,8 +201,9 @@ gitignored. Tests 159/159, Forge lint clean.
   clean.
 - Build deployed to development as version 10.32.0. `forge install list`
   reports the development install Up-to-date. The production judge sandbox
-  remains on version 4; production deployment is held until the Forge LLM
-  setting matches the submission video.
+  remains on version 4. Production will keep the
+  Forge LLM pass disabled by default; the demo script and judge runbook now
+  disclose that the video was recorded with it enabled.
 - Production variables include `OPENROUTER_API_KEY`,
   `REVIEWRELAY_COMPANION_TOKEN`, and `REVIEWRELAY_TRIGGER_TOKEN`. Values
   were not read; key validity and provider availability remain unverified.

@@ -126,6 +126,11 @@ works without it.
    comment and never modifies the primary verdict record. **How to compare with Rovo** (lower on the panel) shows manual
    steps for running Rovo Code Reviewer yourself and comparing — ReviewRelay
    cannot invoke Rovo, and no comment is posted by that button.
+
+   **Recording note:** the submitted demo video captured the live Forge pass
+   while `REVIEWRELAY_FORGE_LLM_ENABLED=true`. The production judge install
+   keeps this setting unset (disabled by default), so that button returns a
+   disclosed placeholder unless the owner explicitly enables the pass.
 5. Fix the bug, push (same trailer). Expect: merge blocked — the stored
    verdict is bound to the old head SHA.
 6. Re-request the review (main Run button) at the new head. Expect

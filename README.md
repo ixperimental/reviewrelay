@@ -297,4 +297,6 @@ npx @forge/cli@16.1.0 lint  # manifest + code lint (clean)
   the dedicated pass returns a disclosed placeholder verdict with no API
   call or billing, and the primary chain skips the Forge candidate entirely.
   Enabling it (`REVIEWRELAY_FORGE_LLM_ENABLED=true`) bills token usage to
-  the app developer's Forge bill with no free allowance.
+  the app developer's Forge bill with no free allowance. The submission video
+  shows a live Forge pass recorded while this setting was enabled; the
+  production judge install keeps it disabled by default.
