@@ -1,195 +1,231 @@
 # ReviewRelay
 
-**Cross-family pull-request review for Bitbucket Cloud** — Codegeist 2026
-entry (judge pack: [`docs/JUDGE-RUNBOOK.md`](docs/JUDGE-RUNBOOK.md)).
+![ReviewRelay](relay-thumbnail-review-relay-russo-3x2.png)
 
-## The problem
+**Cross-family pull-request review for Bitbucket Cloud** — Codegeist 2026 entry.
+*The builder never reviews its own work.*
+
+**Try it:** [Judge runbook](docs/JUDGE-RUNBOOK.md) ·
+[Demo script](DEMO-SCRIPT.md) · [Demo video](video-final.mp4) ·
+[Cross-review skill](skills/reviewrelay-cross-review/SKILL.md)
+
+---
+
+## Executive Summary
 
 AI coding agents now write most of the diff, but the same model family usually
-reviews it — so builder blind spots pass review. ReviewRelay enforces one rule
-for **declared AI-built PRs**: **the builder never reviews its own work** —
-every such PR is reviewed by an agent from a *different model family* than
-the one declared in the commits' `Built-by:` trailers. (PRs with no trailer
-are human-authored and exempt by explicit policy; a trailer whose family is
-unknown must declare it — see below — or the review fails closed.)
+reviews it — so builder blind spots pass review. ReviewRelay enforces one
+rule for **declared AI-built PRs**: every such PR is reviewed by an agent from
+a *different model family* than the one declared in the commits' `Built-by:`
+trailers.
 
-### Why ReviewRelay?
-
-Code-review tools can provide useful findings. ReviewRelay addresses a
-different requirement: enforcing and recording a cross-family reviewer for
-PRs whose commits declare an AI builder. The app selects from its configured
-reviewer chain, checks the served model family when the provider returns it,
-and records the model and request ID where available. This README describes
-ReviewRelay's behavior; it does not assess other products' internal model
-routing or disclosure practices.
-
-ReviewRelay provides this policy and audit layer:
-
-- builder family is **declared** (`Built-by:` trailer; unknown models must
-  declare `(family: <name>)` or fail closed), reviewer family is
-  **chosen by the app** — both are recorded in the verdict + PR comment,
-  and external providers' returned model families are checked against the
-  requested family (a mismatch discards that candidate; Forge LLM's pinned
-  model is an exception because its response has no served-model identifier);
-- same-family review is refused **in code** (before any API call);
-- the merge gate blocks until a **fresh, head-SHA-matching, cross-family
-  APPROVE** exists — push new code and the old verdict no longer counts;
-  attempts per head are capped (3) and recorded, so verdicts can't be
-  shopped for;
-- human-authored PRs (no AI trailer) are exempt by explicit policy;
-  per-repo policy (`block` / `warn` / `off`) — settable from the PR modal —
+- Builder family is **declared** in trailers; unknown families must declare
+  `(family: <name>)` or the review fails closed.
+- Reviewer family is **chosen by the app**; same-family review is refused in
+  code, before any API call.
+- The merge gate blocks until a **fresh, head-SHA-matching, cross-family
+  APPROVE** exists. Any new push makes the old verdict stale; attempts per
+  head are capped (3) and recorded, so verdicts cannot be shopped for.
+- PRs with no trailer are human-authored and **exempt by explicit policy**.
+  Per-repo policy (`block` / `warn` / `off`), settable from the PR modal,
   controls rollout from day one.
 
-Honest limits: the trailer is self-declared (a policy/audit mechanism, not
-cryptography), and family detection is a name-pattern heuristic plus the
-explicit `(family: …)` declaration. Adoption is one line — see
-[`skills/reviewrelay-cross-review/SKILL.md`](skills/reviewrelay-cross-review/SKILL.md).
+Honest limits are consolidated in [Limitations](#limitations-and-troubleshooting)
+below: the trailer is self-declared (an audit mechanism, not cryptography),
+and family detection is a name-pattern heuristic plus explicit declaration.
 
-## How it works
+## Quick Start for Judges
 
-1. Author opens a PR in Bitbucket. Commits carry trailers, e.g.
+No keys or configuration are needed — reviewer providers are preconfigured in
+the production app.
+
+1. Install the app from the submission link into a Bitbucket workspace.
+2. Open a PR whose commits carry an AI-builder trailer, e.g.
    `Built-by: codestral-latest (Mistral Vibe)`.
-2. Anyone clicks **Request cross-family review** in the PR `...` menu
-   (or an external MCP client calls the `request-cross-review` tool).
-3. The Forge function reads the trailers, determines the builder family, and
-   **refuses** any same-family review — and refuses unknown builders too
-   (fail closed; *any* single trailer with an unidentifiable family poisons
-   the PR identity until it declares `(family: <name>)`). No trailer at all
-   = human-authored exemption (explicit policy, not a review).
-4. It fetches the PR diff and reviews it in per-file chunks (≤60k chars
-   each, every chunk reviewed, verdicts aggregated) with the selected
-   different-family reviewer. Demo pairing: **Mistral Codestral builds →
-   Muse Ember 1.1 reviews**. Runtime chain (preference order, every
-   builder family in the PR always filtered): Muse Ember → other
-   OpenRouter `:free` families (Gemma, GLM, Nemotron, Flint) → Mistral
-   Codestral (direct API) → **Forge LLMs Claude Sonnet 5.5** (Atlassian-hosted
-   last resort via `@forge/llm` — no provider key, usage billed to the app
-   developer per token, reached only when enabled and the free pool is
-   unavailable). External providers that return the served model are checked
-   against the requested family. Forge LLM does not return a served-model
-   identifier, so that path records the pinned requested Claude model rather
-   than independently verifying a served-model name.
-   **The Forge LLM API is disabled by default** (owner decision 2026-12-15):
-   the dedicated pass returns a disclosed placeholder verdict with no API call
-   or billing, and the primary chain skips the Forge candidate entirely.
-   Re-enable with the `REVIEWRELAY_FORGE_LLM_ENABLED=true` app variable.
-   There is no same-model fallback candidate. The
-   reviewer returns structured JSON; the verdict enum is validated
-   server-side and the PR comment is rendered from it. The diff travels
-   delimiter-wrapped as untrusted data. If the timeout budget runs out
-   mid-review, no verdict is stored.
-5. Findings are posted as a PR comment (plus best-effort line-anchored
-   inline comments for pass 1). Three passes exist: pass 1 is the
-   cross-family review above (the only one that gates) with a manual
-   Rovo Code Reviewer marker section (pass 3 — no API exists to invoke or
-   read Rovo’s review programmatically); pass 2 is an informational Forge
-   LLM Claude second opinion (skipped, disclosed, for Claude-family
-   builders — the Forge catalog is Claude-only). The modal runs pass 1
-   from its main button and pass 2 from a separate “Run Forge LLM review”
-   button (separate record + comment); MCP/webtrigger combined runs
-   include pass 2 in the same scorecard comment. Then the verdict (builder/reviewer families, actual
-   served reviewer model + provider request id, head SHA, policy mode,
-   attempt count, timestamp) is stored in Forge KVS, with a slim
-   append-only attempt history. Re-requesting a review for a head SHA that
-   already has a fresh verdict returns the cached verdict (no duplicate
-   comment); `force=true` via MCP/webtrigger re-runs it up to **3 attempts
-   per head SHA**, then returns the stored verdict.
-6. The **Cross-family review merge check** runs automatically on every push.
+3. Open the PR `...` menu → **Request cross-family review**.
+4. Read the posted verdict comment; to see the gate, push a fix commit and
+   try to merge before re-reviewing.
+
+Full 10-minute script with expected results:
+[`docs/JUDGE-RUNBOOK.md`](docs/JUDGE-RUNBOOK.md).
+
+## Example
+
+Adoption is one trailer line in the head commit(s) (agents stamp commits via
+[`SKILL.md`](skills/reviewrelay-cross-review/SKILL.md)):
+
+```text
+Built-by: codestral-latest (Mistral Vibe)
+```
+
+Unknown builder families declare themselves explicitly, or fail closed:
+
+```text
+Built-by: some-new-model (family: acme)
+```
+
+The stored verdict records builder and reviewer families, the actual served
+reviewer model and provider request ID where available, head SHA, policy
+mode, and attempt count.
+
+## How It Works
+
+1. The author opens a PR; commits carry `Built-by:` trailers.
+2. Anyone clicks **Request cross-family review** in the PR `...` menu (or an
+   external MCP client calls `request-cross-review`).
+3. The Forge function reads the trailers and determines the builder family.
+   It refuses any same-family reviewer, and refuses unknown builders too —
+   *any* single trailer with an unidentifiable family poisons the PR identity
+   until it declares `(family: <name>)`. No trailer at all = human-authored
+   exemption (explicit policy, not a review).
+4. It fetches the PR diff and reviews it in per-file chunks (≤60k chars each,
+   every chunk reviewed, verdicts aggregated) with the selected
+   different-family reviewer. The reviewer returns structured JSON; the
+   verdict enum is validated server-side and the PR comment is rendered from
+   it. The diff travels delimiter-wrapped as untrusted data. If the timeout
+   budget runs out mid-review, no verdict is stored.
+5. Findings are posted as a PR comment, plus best-effort line-anchored inline
+   comments for pass 1. The verdict is stored in Forge KVS (Forge key-value
+   storage) with a slim append-only attempt history. Re-requesting a review
+   for a head SHA with a fresh verdict returns the cached verdict (no
+   duplicate comment); `force=true` via MCP/webtrigger re-runs it, up to
+   **3 attempts per head SHA**.
+6. The **Cross-family review** merge check runs automatically on every push.
    In `block` mode (default) it blocks merging until a fresh (<24h),
-   head-SHA-matching, coverage-complete cross-family APPROVE exists —
-   legacy truncated-review records and unknown-family trailers block too.
-   `warn` never blocks; `off` disables. No-trailer (human) PRs are exempt
-   in every mode. Set per repo from the PR modal's policy toggle, via the
-   token-guarded webtrigger `?action=policy&mode=warn`, or the
-   `REVIEWRELAY_POLICY` app variable as the default.
+   head-SHA-matching, coverage-complete cross-family APPROVE exists — legacy
+   truncated-review records and unknown-family trailers block too. `warn`
+   never blocks; `off` disables. Set per repo from the PR modal's policy
+   toggle, via the token-guarded webtrigger `?action=policy&mode=warn`, or
+   the `REVIEWRELAY_POLICY` app variable as the default.
 
-## Bonus eligibility and verified availability
+**Table 1 — Review Pass Configuration and Merge-Gating Effect**
 
-The manifest declares a `rovo:agent` (**ReviewRelay Reviewer**) and `rovo:mcp`
-tools, making those modules eligible for the corresponding bonus criteria.
-Their availability differs by install. The Bitbucket-only app's agent does not
-appear in the Jira Rovo picker. MCP was verified through a separate Jira
-companion app on a developer-managed paired install, but that companion is
-**not part of the submission** and its fixed webtrigger URL is tied to that
-install. Judges should not expect the MCP tools to work from a fresh install
-of this submission. The demonstrable judge paths are the Bitbucket PR action
-and merge check. See the MCP section below and
-[`docs/PATH-B-JIRA-COMPANION-PLAN.md`](docs/PATH-B-JIRA-COMPANION-PLAN.md) §12
-for the companion prototype details.
+| Review Pass | Purpose | Merge-Gating Effect | Trigger Mechanism |
+|---|---|---|---|
+| 1. Cross-family review | Primary independent review by a different-family reviewer | **Gates merges** in `block` mode | Modal main button, MCP tool, or webtrigger |
+| 2. Forge LLM review | Informational second opinion (Forge catalog is Claude-only; skipped, disclosed, for Claude-family builders) | None — gate unchanged | Separate modal button (own record + comment); included in combined MCP/webtrigger runs. Placeholder by default — see Security Notes |
+| 3. Rovo Code Reviewer | Manual comparison help | None | **How to compare with Rovo** button — a help panel only; nothing is posted, and no API exists to invoke or read Rovo's review programmatically |
 
-## Rovo agent (`rovo:agent`, Best Agents bonus path)
+**Table 2 — Ordered Reviewer Selection and Verification Policy**
 
-The app declares a **ReviewRelay Reviewer** Rovo agent (30-char name limit
-respected) bound to the same three actions
-(`get-pr-context` → `request-cross-review` → `get-review-verdict`), plus a
-packaged `rovo:skill` playbook. The agent does not impersonate any model;
-family enforcement happens in `request-cross-review`, which runs in the
-invoking user’s context (`asUser()`).
+| Priority | Reviewer Candidate | Authentication Requirement | Verification Applied |
+|---|---|---|---|
+| 1 | Muse Ember 1.1 (`:free`) | OpenRouter key | Served-model family checked against requested family; mismatch discards the candidate |
+| 2 | Other OpenRouter `:free` families (Gemma, GLM, Nemotron, Flint) | OpenRouter key | Same served-model check; every builder family in the PR always filtered |
+| 3 | Mistral Codestral (direct API) | Mistral key (optional) | Served-model family checked where returned |
+| 4 | Forge LLMs Claude Sonnet 5.5 (Atlassian-hosted, `@forge/llm`) | None — billed to the app developer per token | No served-model identifier is returned; the pinned requested model is recorded. **Disabled by default**; reached only when enabled and the free pool is unavailable |
 
-**Install-scope constraint:** the current build is installed in Bitbucket
-(workspace scopes). Installing the same build into Jira fails with
-“Workspace scopes can not be used with site scopes,” so the agent does not
-appear in Jira Rovo Chat (verified: picker/Browse-agents searches return no
-ReviewRelay agent). Bitbucket PR action + merge check are the verified paths;
-the actions themselves are invocation-ready (declared outputs, `asUser`
-client) for whichever surfacing Atlassian enables first (Global Apps /
-Connected-apps exposure for Bitbucket installs).
+Demo pairing: **Mistral Codestral builds → Muse Ember 1.1 reviews**.
+There is no same-model fallback candidate.
 
-## MCP tools (`rovo:mcp`, Atlassian MCP bonus path)
+**Table 3 — Principal System Components and Responsibilities**
 
-| Tool | Purpose |
+| Component | Responsibility |
+|---|---|
+| `manifest.yml` | Declares the PR action, merge check, actions/MCP tools, Rovo agent/skill, webtrigger, scopes, and egress allowlist |
+| `src/frontend/index.jsx` | PR-action modal: preview, run buttons, policy toggle, result and help panels |
+| `src/gate.js` | Resolver handlers, merge-check gate, token-guarded webtrigger |
+| `src/core.js` | Review orchestration, verdict storage, attempt caps, policy modes, comment rendering |
+| `src/reviewer.js` | Reviewer candidate chain, served-model verification, diff chunking |
+| `src/trailers.js` | `Built-by:` trailer parsing and builder-family identification |
+| `src/bitbucket.js` | Bitbucket REST client (PR context, diff, comments) |
+
+## Availability Status
+
+**Table 4 — Platform Surface Availability by Installation Context**
+
+| Capability | Availability Status | Judge-Relevant Notes |
+|---|---|---|
+| Bitbucket PR action | Verified — primary judge path | Modal with preview, run buttons, and policy toggle |
+| Merge check (`block` mode) | Verified — primary judge path | Requires workspace-admin enablement of custom merge checks; marking it *Required* requires the applicable Bitbucket plan |
+| `rovo:agent` (**ReviewRelay Reviewer**) | Declared in manifest; not reachable on a Bitbucket-only install | The agent does not appear in the Jira Rovo picker (workspace vs. site scope split). Actions are invocation-ready for whichever surfacing Atlassian enables first |
+| `rovo:mcp` tools | Verified only via a separate developer-managed Jira companion | The companion is **not part of this submission** and its fixed endpoint is tied to that install; judges should not expect MCP to work from a fresh install. Details: [`docs/PATH-B-JIRA-COMPANION-PLAN.md`](docs/PATH-B-JIRA-COMPANION-PLAN.md) §12 |
+
+### Rovo agent (`rovo:agent`, Best Agents bonus path)
+
+The manifest declares a **ReviewRelay Reviewer** agent (name respects the
+30-char limit) bound to the same three actions below, plus a packaged
+`rovo:skill` playbook. The agent does not impersonate any model; family
+enforcement happens in `request-cross-review`, which runs in the invoking
+user's context (`asUser()`). See Table 4 for the install-scope constraint.
+
+### MCP tools (`rovo:mcp`, Atlassian MCP bonus path)
+
+**Table 5 — MCP Tool Reference**
+
+| Tool | Function |
 |---|---|
 | `get-pr-context` | PR title/branches, builder identity + family, suggested reviewer |
 | `request-cross-review` | Run the review, post comment, store + return verdict |
 | `get-review-verdict` | Latest stored verdict for a PR |
 
-Developer-managed companion endpoint (site-admin exposure enabled 2026-12-17;
-the companion proxies to this app). It is tied to that paired install and is
-not a working endpoint for a judge's fresh install:
-`https://mcp.atlassian.com/forge/5d0df47a-c58f-418c-9961-40ca734f0f29`
-
 Verified live 2026-12-17 from VS Code Copilot (agent mode) on the developer
 install: `get-pr-context` returned real PR context and `request-cross-review`
-ran a full APPROVE review (mistral builder → zhipu-glm reviewer) with the PR
+ran a full APPROVE review (Mistral builder → GLM reviewer) with the PR
 comment posted. This verifies the companion prototype, not MCP availability
 on a judge's fresh install.
 
-## Modal layout
+## Modal Layout
 
-The PR-action modal (Bitbucket-hosted chrome, no app title bar) has three rows
-in its idle state:
+The PR-action modal (Bitbucket-hosted chrome, no app title bar) has three
+rows in its idle state:
 
 1. **Preview + run buttons** — one-line builder → suggested reviewer preview
    with plain-words policy (`BLOCK (merge blocked)`), separated by blank
-   space from the blue primary **Run cross-family review** button, and
-   below that the separate blue **Run Forge LLM review** button.
+   space from the blue primary **Run cross-family review** button, and below
+   that the separate blue **Run Forge LLM review** button.
 2. **Policy row** (blank-line separated) — `Policy: BLOCK — merges blocked
-   until a different-family APPROVE exists. Change:` followed by bordered
+   until a different-family APPROVE exists. Change:` followed by
    **[Block merges] [Warn only] [Off]** toggle buttons.
-3. **Compare row** — bordered **How to compare with Rovo** button on
-   its own row (a pure help panel — no PR comment is posted).
+3. **Help row** — bordered **How to compare with Rovo** button on its own
+   row. It opens a pure help panel (numbered steps + the note that Rovo does
+   not disclose its exact model family); no PR comment is posted.
 
 Result states swap the body in place: primary done (verdict + builder→reviewer
-+ status line), Forge-only done (its own verdict line, labelled informational;
-placeholder wording while the Forge API is disabled), Rovo how-to panel
-(help-only: numbered steps + model-opacity note, nothing posted), and error
-(Try again / Close). All secondary buttons use the bordered
-`default` appearance; only the primary Run is filled blue.
++ status line), Forge-only done (its own verdict line, labelled
+informational; placeholder wording while the Forge API is disabled), Rovo
+help panel, and error (Try again / Close).
 
-## Judges: start here
+## Limitations and Troubleshooting
 
-[`docs/JUDGE-RUNBOOK.md`](docs/JUDGE-RUNBOOK.md) has the paste-ready Devpost
-text, the 10-minute judge test script with expected results, bonus targeting,
-and known limitations. Short version: install from the submission link ->
-open a PR whose commits carry `Built-by: codestral-latest (Mistral Vibe)` ->
-PR `...` menu -> **Request cross-family review**. No keys or configuration
-needed — reviewer providers are preconfigured in the prod app.
+- **Self-declared identity.** The `Built-by:` trailer is a policy/audit
+  mechanism, not cryptography; family detection is a name-pattern heuristic
+  plus the explicit `(family: …)` declaration.
+- **Single-tenant provider keys.** Provider keys are app-global today
+  (demo posture). Per-install BYOK and per-workspace rate limits are the
+  documented post-hackathon path.
+- **Unknown builder?** The review fails closed until the trailer declares
+  `(family: <name>)`.
+- **Stale verdict?** Any push invalidates the previous verdict; re-run the
+  review for the new head SHA.
+- **Attempt limit reached?** Up to 3 attempts per head SHA are recorded;
+  push a new commit for a fresh budget.
+- **Merge check missing?** A workspace admin must enable custom merge checks
+  (and the applicable Bitbucket plan is required to mark it *Required*).
+- **Rovo panel missing?** A Jira admin must enable Code Reviewer under
+  Rovo Dev → Settings → Bitbucket repositories (paid Jira/Teamwork plan;
+  reviews consume Rovo credits). The ReviewRelay verdict stands on its own.
+- **Policy surprises?** `warn` never blocks; `off` disables the gate.
+  No-trailer (human) PRs are exempt in every mode.
 
-## Developer setup for a fresh clone
+## Developer Setup
 
-These steps create and deploy your own Forge app. Judges installing the
-submission app should use the install link above; they do not need to clone,
-register, or configure provider keys.
+These steps create and deploy **your own** Forge app. Judges installing the
+submission app do not need to clone, register, or configure provider keys.
+
+Prerequisites: Node ≥22, a Forge account (`npx forge login`), and permission
+to install apps into a Bitbucket workspace. The app is Bitbucket-scoped and
+installs into a **Bitbucket workspace**, not a Jira site.
+
+**Table 6 — Configuration Variables**
+
+| Variable | Required | Description |
+|---|---|---|
+| `OPENROUTER_API_KEY` | Yes | OpenRouter reviewers (primary chain) |
+| `MISTRAL_API_KEY` | No | Enables the direct Mistral Codestral candidate |
+| `REVIEWRELAY_TRIGGER_TOKEN` | For webtrigger use | Header-only (`X-ReviewRelay-Token`), tiered token; unset = webtrigger disabled |
+| `REVIEWRELAY_POLICY` | No | Default policy mode (`block` / `warn` / `off`) |
+| `REVIEWRELAY_FORGE_LLM_ENABLED` | No | Set `true` to enable the Forge LLM pass (disabled by default) |
 
 ```bash
 npm ci
@@ -198,51 +234,47 @@ npx forge login
 
 The checked-in `manifest.yml` already has an app ID. To deploy a separate
 app you own, register that app and update the manifest ID as Forge directs;
-do not register again when deploying the existing app. Configure provider
-keys as Forge app variables before deploying. `OPENROUTER_API_KEY` is needed
-for the OpenRouter reviewers; `MISTRAL_API_KEY` is optional and enables the
-direct Mistral candidate.
+do not register again when deploying the existing app. Set keys as
+**encrypted** Forge app variables before deploying:
 
 ```bash
-forge variables set OPENROUTER_API_KEY <key>
+forge variables set OPENROUTER_API_KEY --encrypt --read-secret-value
 # Optional:
-forge variables set MISTRAL_API_KEY <key>
+forge variables set MISTRAL_API_KEY --encrypt --read-secret-value
 npx forge deploy
 npx forge install           # install into a Bitbucket workspace
 ```
 
-The app is Bitbucket-scoped and installs into a **Bitbucket workspace**, not a
-Jira site. To demonstrate merge blocking, a workspace admin must enable
-**Custom merge checks**; marking *Cross-family review* as Required on the test
-repo also requires the applicable Bitbucket plan.
-
 ## Tests
 
 ```bash
-npm test                    # node --test — 131 tests (trailers incl. explicit-family fail-closed,
-                            # family enforcement, served-model verification, chunking/aggregation,
-                            # JSON verdicts, gate policy + merge-check handler, attempt caps,
-                            # inline anchors, MCP/webtrigger tiers, Forge-only pass, placeholder,
-                            # policy permission checks, review deadline budget)
+npm test                    # node --test — full suite: trailers incl.
+                            # explicit-family fail-closed, family enforcement,
+                            # served-model verification, chunking/aggregation,
+                            # JSON verdicts, gate policy + merge-check handler,
+                            # attempt caps, inline anchors, MCP/webtrigger
+                            # tiers, Forge-only pass, placeholder, policy
+                            # permission checks, review deadline budget
 npx @forge/cli@16.1.0 lint  # manifest + code lint (clean)
 ```
 
-## Security notes
+## Security Notes
 
-- The OpenRouter key lives only in Forge app variables (owner-configured in
-  prod; judges install the app and configure nothing).
+- The OpenRouter key lives only in encrypted Forge app variables
+  (owner-configured in prod; judges install the app and configure nothing).
 - No provider secrets, customer data, or personal paths are committed. The
-  repository does include the Forge app ID and the configured MCP endpoint.
+  repository does include the Forge app ID and a reference to the configured
+  MCP endpoint.
 - Diffs are reviewed in per-file chunks (≤60k chars each) with complete
   coverage; an incomplete review stores no verdict. 402/429/5xx responses —
   and served-model family mismatches — fall back through the configured
   reviewer chain, then fail closed (merge check blocks).
-- Provider keys are app-global today (single-tenant demo posture): per-install
-  BYOK and per-workspace rate limits are the documented post-hackathon path.
 - Webtrigger tokens are **header-only** (`X-ReviewRelay-Token`) and tiered:
   the admin token may use every action; the restricted companion token
   (held by the Jira companion prototype) may only call
   `context`/`run-review`/`verdict`. Comparison is constant-time.
-- The Forge LLM API is **disabled by default** (placeholder pass, no calls,
-  no billing); enabling it (`REVIEWRELAY_FORGE_LLM_ENABLED=true`) bills
-  token usage to the app developer’s Forge bill with no free allowance.
+- The Forge LLM API is **disabled by default** (owner decision 2026-12-15):
+  the dedicated pass returns a disclosed placeholder verdict with no API
+  call or billing, and the primary chain skips the Forge candidate entirely.
+  Enabling it (`REVIEWRELAY_FORGE_LLM_ENABLED=true`) bills token usage to
+  the app developer's Forge bill with no free allowance.
