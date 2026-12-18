@@ -117,3 +117,23 @@ test('pickReviewer never returns the builder family; demo pairing is Mistral-bui
   assert.equal(pickReviewer(null), null);
   assert.equal(pickReviewer(''), null);
 });
+
+test('explicit (family: …) aliases canonicalise to pattern family IDs (2026-12-18 review)', () => {
+  // Without canonicalisation, "(family: claude)" stayed "claude" while
+  // pattern-detected Claude builders are "anthropic-claude" — exact-match
+  // filters would then let the Forge Claude candidate review a Claude
+  // builder that declared the short alias.
+  assert.equal(modelFamily('acme-1 (family: claude)'), 'anthropic-claude');
+  assert.equal(modelFamily('acme-1 (family: Anthropic)'), 'anthropic-claude');
+  assert.equal(modelFamily('acme-1 (family: gpt)'), 'openai-gpt');
+  assert.equal(modelFamily('acme-1 (family: codestral)'), 'mistral');
+  assert.equal(modelFamily('acme-1 (family: google)'), 'google-gemma');
+  assert.equal(modelFamily('acme-1 (family: glm)'), 'zhipu-glm');
+  assert.equal(modelFamily('acme-1 (family: nvidia)'), 'nvidia-nemotron');
+  assert.equal(modelFamily('acme-1 (family: acme-coder)'), 'acme-coder', 'unknown families pass through unchanged');
+  // The chain filter must now exclude the Forge Claude candidate for a
+  // Claude builder that declared the alias.
+  const families = [modelFamily('acme-1 (family: claude)')];
+  const { REVIEWER_CHAIN: chain } = require('../src/reviewer');
+  assert.ok(chain.filter((c) => !families.includes(c.family)).every((c) => c.family !== 'anthropic-claude'));
+});

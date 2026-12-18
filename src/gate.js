@@ -240,6 +240,45 @@ function withTimeout(promise, ms, label) {
   });
 }
 
+/**
+ * Run-permission gate for the modal Run buttons (2026-12-18 review): the
+ * resolvers execute as the app and post comments / spend provider quota, so
+ * the INVOKING user must hold write (or admin) permission on the target
+ * repository — verified via asUser(), fail closed when unverifiable. This
+ * mirrors the setPolicyMode admin check; without it, any PR viewer could
+ * tamper with the invoke payload to trigger app-identity reviews (and
+ * quota burn) on arbitrary repos/PRs the app is installed in. Read-only
+ * fork contributors are the known casualty: a maintainer can run it instead.
+ * Returns null when allowed, or an error response object when refused.
+ */
+async function requireRunPermission(workspaceRef, repoRef) {
+  if (typeof bb.currentUserRepoPermission !== 'function') {
+    return {
+      success: false,
+      code: 'run_permission_unverifiable',
+      error: 'Could not verify your repository permission (permission check unavailable); review refused.',
+    };
+  }
+  let permission = null;
+  try {
+    permission = await bb.currentUserRepoPermission(workspaceRef, repoRef);
+  } catch (e) {
+    return {
+      success: false,
+      code: 'run_permission_unverifiable',
+      error: `Could not verify your repository permission (${e.message}); review refused.`,
+    };
+  }
+  if (permission !== 'write' && permission !== 'admin') {
+    return {
+      success: false,
+      code: 'run_forbidden',
+      error: `Only users with write or admin permission on this repository can run a review (your permission: ${permission || 'none'}). Ask a maintainer to run it.`,
+    };
+  }
+  return null;
+}
+
 async function runReview(req) {
   try {
     const c = extractContext(req);
@@ -254,6 +293,8 @@ async function runReview(req) {
         error: `Missing PR context (repoUuid=${repoUuid}, prId=${prId}, ws=${workspaceUuid}). Context keys=${JSON.stringify(Object.keys((req && req.context) || {}))} extension keys=${JSON.stringify(Object.keys((((req && req.context) || {}).extension) || {}))}`,
       };
     }
+    const refused = await requireRunPermission(workspaceUuid, repoUuid);
+    if (refused) return refused;
     const record = await withTimeout(
       runCrossReview({
         workspaceUuid, // may be null -> core fails fast with a clear error
@@ -368,6 +409,8 @@ async function runForgeOnly(req) {
         error: `Missing PR context (repoUuid=${repoUuid}, prId=${prId}, ws=${workspaceUuid}).`,
       };
     }
+    const refused = await requireRunPermission(workspaceUuid, repoUuid);
+    if (refused) return refused;
     const record = await withTimeout(
       runForgeOnlyCore({
         workspaceUuid,
@@ -447,6 +490,18 @@ async function mergeCheckHandler(event) {
       policyMode,
       nowMs: Date.now(),
     });
+    // Empty-diff exemption (2026-12-18 review): a PR with no diff can never
+    // obtain a verdict (runs fail closed with empty_diff), so blocking it
+    // would make it permanently unmergeable. Only checked on the blocking
+    // path, and any diff-fetch failure keeps the blocking decision.
+    if (!decision.success && identity.builder && typeof bb.getPullRequestDiff === 'function') {
+      try {
+        const diffText = await bb.getPullRequestDiff(resolved.workspaceSlug, resolved.repoSlug, prId);
+        if (!String(diffText).trim()) {
+          return { success: true, message: 'ReviewRelay not applicable: empty diff (nothing to review).' };
+        }
+      } catch { /* keep the blocking decision */ }
+    }
     return { success: decision.success, message: decision.message };
   } catch (e) {
     return { success: false, message: `ReviewRelay merge check error: ${e.message}` };
@@ -698,4 +753,4 @@ async function webtriggerHandler(event) {
   }
 }
 
-module.exports = { resolverHandler, mergeCheckHandler, webtriggerHandler, extractContext, parseWorkspaceSlugFromLocation, parseForce, webtriggerToken, setPolicyModeResolver, tokenTierFor, tokenMatches, COMPANION_ACTIONS, withTimeout };
+module.exports = { resolverHandler, mergeCheckHandler, webtriggerHandler, extractContext, parseWorkspaceSlugFromLocation, parseForce, webtriggerToken, setPolicyModeResolver, tokenTierFor, tokenMatches, COMPANION_ACTIONS, withTimeout, normalizePrId, requireRunPermission, runReviewResolver: runReview, runForgeOnlyResolver: runForgeOnly };

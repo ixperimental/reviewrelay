@@ -25,6 +25,12 @@ const {
 const bb = require('./bitbucket');
 
 const MAX_DIFF_CHARS = 60000; // stay well inside free-model context + request budgets
+// Total-diff ceiling (2026-12-18 review): chunking bounds each provider call,
+// not the amount fetched or the number of calls. Beyond this size a run
+// cannot finish inside the platform timeout anyway, so refuse BEFORE any
+// provider spend with a clear error instead of burning the whole budget on
+// partial chunks that are then discarded.
+const MAX_DIFF_TOTAL_CHARS = 2000000;
 const VERDICT_TTL_MS = 24 * 60 * 60 * 1000; // a verdict older than this does not pass the gate (block mode)
 
 // Tail reserve (H-2, 2026-12-17 review): seconds held back from the run
@@ -121,6 +127,31 @@ async function getForgeAttemptsForSha(workspaceUuid, repoUuid, prId, headSha, ex
   return existing && existing.headSha === headSha ? (storedAttemptCount(existing.attempts) || 1) : 0;
 }
 
+/**
+ * Consume one attempt at run START (2026-12-18 review): the per-head cap
+ * must bound provider spend, not only stored verdicts. Previously the
+ * counter moved only after a successful store, so repeated timed-out or
+ * failed runs (e.g. oversize diffs dying mid-chunks) burned quota forever
+ * without ever approaching the cap. Best-effort like the post-store write:
+ * a storage failure must not break the review itself (the audit history
+ * append remains as a secondary record on success).
+ */
+async function consumeAttempt(key, headSha, attempts) {
+  if (!headSha) return;
+  try {
+    await api.storage.set(key, { headSha, attempts, updatedAt: new Date().toISOString() });
+  } catch { /* best-effort: see above */ }
+}
+
+function diffTooLargeError(chars) {
+  const err = new Error(
+    `Diff is too large to review (${chars} chars; limit ${MAX_DIFF_TOTAL_CHARS}). Split the PR into smaller changes so every chunk can be reviewed within the run budget.`
+  );
+  err.code = 'diff_too_large';
+  err.status = 413;
+  return err;
+}
+
 // Atomic in-flight review lease: FAIL_IF_EXISTS makes acquisition a single
 // conditional KVS write, so concurrent runs cannot both own the same lease.
 // Crashed runs expire after the TTL.
@@ -128,26 +159,47 @@ const REVIEW_LOCK_TTL_MS = 120000;
 function reviewLockKey(_workspaceUuid, repoUuid, prId, headSha, kind = 'primary') {
   return `review-lock-v2:${bb.unwrap(repoUuid)}:${prId}:${kind}:${headSha || 'nohead'}`;
 }
+// Lock backend selection (2026-12-18 review): prefer the atomic hosted-KVS
+// lease. The previous heuristic trusted `global.__forge_fetch__` alone — if
+// a runtime ever lacked that global, locks silently degraded to
+// process-local (per-instance) with no signal. Now: try KVS unless the
+// backend is already known-local; on a non-409 KVS failure when the Forge
+// fetch global is absent, fall back to process-local for this process and
+// remember it. When the global IS present (normal Forge runtime), KVS
+// errors still throw, exactly as before.
+let lockBackend = null; // null (undecided) | 'kvs' | 'local'
+function forgeFetchAvailable() {
+  return typeof global.__forge_fetch__ === 'function';
+}
 async function acquireReviewLock(workspaceUuid, repoUuid, prId, headSha, kind = 'primary') {
   if (!headSha) return { acquired: true, key: null, token: null };
   const key = reviewLockKey(workspaceUuid, repoUuid, prId, headSha, kind);
   const now = Date.now();
   const token = `${now}-${Math.random().toString(36).slice(2)}`;
-  if (typeof global.__forge_fetch__ !== 'function') {
+  const localAcquire = () => {
     const current = localReviewLocks.get(key);
-    if (current && current.expiresAt > now) return { acquired: false, key, token: null };
+    if (current && current.expiresAt > now) return { acquired: false, key, token: null, backend: 'local' };
     localReviewLocks.set(key, { token, expiresAt: now + REVIEW_LOCK_TTL_MS });
-    return { acquired: true, key, token };
-  }
+    return { acquired: true, key, token, backend: 'local' };
+  };
+  if (lockBackend === 'local') return localAcquire();
   try {
     await kvs.set(key, { token, createdAt: new Date(now).toISOString() }, {
       keyPolicy: 'FAIL_IF_EXISTS',
       ttl: { unit: 'SECONDS', value: Math.ceil(REVIEW_LOCK_TTL_MS / 1000) },
     });
-    return { acquired: true, key, token };
+    lockBackend = 'kvs';
+    return { acquired: true, key, token, backend: 'kvs' };
   } catch (e) {
     if (e && e.responseDetails && e.responseDetails.status === 409) {
-      return { acquired: false, key, token: null };
+      lockBackend = 'kvs';
+      return { acquired: false, key, token: null, backend: 'kvs' };
+    }
+    if (!forgeFetchAvailable()) {
+      // No Forge egress global in this process (unit tests, or a runtime
+      // shape we did not expect): process-local lease is the safe fallback.
+      lockBackend = 'local';
+      return localAcquire();
     }
     throw e;
   }
@@ -155,7 +207,7 @@ async function acquireReviewLock(workspaceUuid, repoUuid, prId, headSha, kind = 
 async function releaseReviewLock(lock) {
   if (!lock || !lock.acquired || !lock.key) return;
   try {
-    if (typeof global.__forge_fetch__ !== 'function') {
+    if (lock.backend === 'local' || lockBackend === 'local') {
       const current = localReviewLocks.get(lock.key);
       if (current && current.token === lock.token) localReviewLocks.delete(lock.key);
       return;
@@ -238,6 +290,9 @@ function evaluateGate({ record, currentHeadSha, hasAiTrailer, builderFamilyKnown
   else if (!shaMatches) problem = 'Cross-family review is for an older head commit. Re-run "Request cross-family review" for the latest code.';
   else if (!crossFamily) problem = 'Stored verdict is not cross-family (missing or same builder/reviewer family). Re-run the review.';
   else if (record.diffTruncated || record.diffComplete === false) problem = 'Cross-family review did not cover the full diff (truncated/incomplete review). Re-run "Request cross-family review" after deploying the chunked-review build.';
+  // Defence in depth: a placeholder (Forge-disabled) verdict must NEVER
+  // satisfy the gate, even if one is somehow stored as a primary record.
+  else if (record.placeholder) problem = 'Stored verdict is a Forge LLM placeholder (no model call was made) and cannot pass the cross-family gate. Re-run "Request cross-family review".';
   else if (record.verdict === 'REQUEST_CHANGES') problem = `Cross-family review requested changes by ${record.reviewerModel}. See PR comments.`;
   else if (record.verdict !== 'APPROVE') problem = `Cross-family review verdict is ${record.verdict || 'missing'} (not APPROVE) by ${record.reviewerModel}. Re-run the review.`;
 
@@ -475,6 +530,9 @@ async function runForgeOnly({ workspaceUuid, repoUuid, prId, force = false, time
     err.status = 400;
     throw err;
   }
+  if (String(diffRaw).length > MAX_DIFF_TOTAL_CHARS) throw diffTooLargeError(String(diffRaw).length);
+  // Consume the attempt BEFORE spending provider calls (see consumeAttempt).
+  await consumeAttempt(forgeAttemptKey(wsSeg, canonicalRepoUuid, prId, headSha), headSha, priorAttempts + 1);
   const chunks = chunkDiff(String(diffRaw), MAX_DIFF_CHARS);
   const deadlineMs = runDeadlineMs ? runDeadlineMs - FORGE_TAIL_RESERVE_MS : null;
   const reviews = [];
@@ -672,6 +730,11 @@ async function runCrossReview({ workspaceUuid, repoUuid, prId, force = false, ti
     err.status = 400;
     throw err;
   }
+  if (diffText.length > MAX_DIFF_TOTAL_CHARS) throw diffTooLargeError(diffText.length);
+  // Consume the attempt BEFORE spending provider calls (see consumeAttempt):
+  // timed-out/failed runs count against the per-head cap like successful
+  // ones, so repeated failures cannot burn quota without bound.
+  await consumeAttempt(attemptKey(wsSeg, canonicalRepoUuid, prId, headSha), headSha, priorAttempts + 1);
   const chunks = chunkDiff(diffText, MAX_DIFF_CHARS);
   const chunksDeadlineMs = runDeadlineMs ? runDeadlineMs - RUN_TAIL_RESERVE_MS : null;
   const chunkReviews = [];
@@ -699,6 +762,17 @@ async function runCrossReview({ workspaceUuid, repoUuid, prId, force = false, ti
     }));
   }
   const review = aggregateReviews(chunkReviews);
+  // Defence in depth (2026-12-18 review): a placeholder verdict (Forge LLM
+  // disabled — no model call made) must never be stored as the gating
+  // primary record, even if a future chain/config change lets one through.
+  // The primary chain already skips the Forge candidate while disabled;
+  // this guard makes the invariant hold regardless of how it was produced.
+  if (review.placeholder) {
+    const err = new Error('Reviewer returned a placeholder verdict (no model call was made); refusing to store it as a gating verdict');
+    err.code = 'placeholder_review';
+    err.status = 502;
+    throw err;
+  }
   const diffTruncated = false; // coverage-complete; see chunking note above
   const diffChunks = chunks.length;
   // Pass 2 (informational Forge LLM second opinion) shares the chunk
@@ -994,6 +1068,7 @@ async function canonicalRepoUuidFor(workspaceRef, repoRef, prId, client) {
 
 module.exports = {
   MAX_DIFF_CHARS,
+  MAX_DIFF_TOTAL_CHARS,
   MAX_ATTEMPTS_PER_SHA,
   HISTORY_CAP,
   VERDICT_TTL_MS,

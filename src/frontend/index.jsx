@@ -252,15 +252,15 @@ const App = () => {
         <Text>{`Forge LLM verdict: ${result.verdict || '—'} (informational — gate unchanged)`}</Text>
         <Text>{`${result.builder || '—'} (${result.builderFamily || '—'}) → ${result.reviewerModel || '—'} (${result.reviewerFamily || '—'})`}</Text>
         <Text>
-          {result.placeholder
-            ? 'Forge LLM placeholder review — API disabled, no model call was made.'
-            : result.skipped
-              ? `Skipped: ${result.reason || 'same-family catalog'}`
-            : result.attemptLimitReached
-              ? 'Attempt limit for this head reached — returning the stored Forge verdict.'
-              : result.cached
-                ? 'Already reviewed by Forge at this head — no new comment posted.'
-                : 'Forge findings posted as a separate PR comment.'}
+          {result.attemptLimitReached
+            ? 'Attempt limit for this head reached — returning the stored Forge verdict.'
+            : result.placeholder
+              ? 'Forge LLM placeholder review — API disabled, no model call was made.'
+              : result.skipped
+                ? `Skipped: ${result.reason || 'same-family catalog'}`
+                : result.cached
+                  ? 'Already reviewed by Forge at this head — no new comment posted.'
+                  : 'Forge findings posted as a separate PR comment.'}
         </Text>
         <Button appearance="default" onClick={backToOptions}>
           Back to options

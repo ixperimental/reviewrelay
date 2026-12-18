@@ -331,12 +331,27 @@ async function listPullRequestCommits(workspaceUuid, repoUuid, prId, limit = 100
   throw err;
 }
 
+// Hard ceiling on a fetched diff body (mirrors MAX_DIFF_TOTAL_CHARS in
+// core.js, which enforces the same limit on the returned text before any
+// provider spend). Checked via Content-Length when the runtime exposes it,
+// so an oversize diff is refused without buffering the whole body first.
+const MAX_DIFF_BYTES = 2000000;
+
 /** Unified diff of the PR (capped by caller if needed). */
 async function getPullRequestDiff(workspaceUuid, repoUuid, prId, client) {
   const res = await clientOf(client).requestBitbucket(
     route`/2.0/repositories/${unwrap(workspaceUuid)}/${unwrap(repoUuid)}/pullrequests/${prId}/diff`,
     { headers: { Accept: 'text/plain' } }
   );
+  const declared = res.headers && typeof res.headers.get === 'function'
+    ? Number(res.headers.get('content-length'))
+    : NaN;
+  if (Number.isFinite(declared) && declared > MAX_DIFF_BYTES) {
+    const err = new Error(`Bitbucket diff too large (${declared} bytes; limit ${MAX_DIFF_BYTES}). Split the PR into smaller changes.`);
+    err.code = 'diff_too_large';
+    err.status = 413;
+    throw err;
+  }
   const text = await res.text();
   if (!res.ok) {
     const err = new Error(`Bitbucket diff ${res.status}: ${text.slice(0, 200)}`);
@@ -421,4 +436,4 @@ async function updatePullRequestDescription(workspaceUuid, repoUuid, prId, descr
   return text ? JSON.parse(text) : null;
 }
 
-module.exports = { MAX_COMMIT_PAGES, unwrap, wrapUuid, isUuidLike, repoPathCandidates, canonicalFromPr, slugPairFromLinks, resolveRepo, resolveRepoUuid, currentUserRepoPermission, commitMessage, prHeadSha, listPullRequestCommits, getPullRequestDiff, postPullRequestComment, postInlinePullRequestComment, updatePullRequestDescription };
+module.exports = { MAX_COMMIT_PAGES, MAX_DIFF_BYTES, unwrap, wrapUuid, isUuidLike, repoPathCandidates, canonicalFromPr, slugPairFromLinks, resolveRepo, resolveRepoUuid, currentUserRepoPermission, commitMessage, prHeadSha, listPullRequestCommits, getPullRequestDiff, postPullRequestComment, postInlinePullRequestComment, updatePullRequestDescription };

@@ -215,7 +215,9 @@ function finalizeReview({ provider, reviewer, content, actualModel, requestId, u
   const actualFamily = modelFamily(actualModel);
   if (actualFamily !== reviewer.family) {
     const err = new Error(
-      `${provider} served model ${actualModel} (family ${actualFamily || 'unknown'}), expected requested candidate family ${reviewer.family}; discarding candidate`
+      actualModel
+        ? `${provider} served model ${actualModel} (family ${actualFamily || 'unknown'}), expected requested candidate family ${reviewer.family}; discarding candidate`
+        : `${provider} response carried no served-model identifier, so the served family cannot be verified against requested candidate family ${reviewer.family}; discarding candidate`
     );
     err.code = 'model_family_mismatch';
     err.status = 502;
@@ -437,8 +439,11 @@ async function runReview({ apiKeys, apiKey, diff, builder, reviewer, fetchImpl, 
       ? parsed.choices[0].message.content
       : '';
   // Record the model the provider actually served (aliases like :free /
-  // -latest can route elsewhere), never only the requested alias.
-  const actualModel = parsed && parsed.model ? String(parsed.model) : reviewer.model;
+  // -latest can route elsewhere), never only the requested alias. A response
+  // with no served-model identifier is discarded by finalizeReview
+  // (model_family_mismatch) rather than silently trusting the request echo —
+  // the audit record must never label the requested alias as "served".
+  const actualModel = parsed && parsed.model ? String(parsed.model) : null;
   const requestId = parsed && parsed.id ? String(parsed.id) : null;
   return finalizeReview({ provider, reviewer, content, actualModel, requestId });
 }

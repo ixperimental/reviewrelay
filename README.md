@@ -89,7 +89,10 @@ mode, and attempt count.
    storage) with a slim append-only attempt history. Re-requesting a review
    for a head SHA with a fresh verdict returns the cached verdict (no
    duplicate comment); `force=true` via MCP/webtrigger re-runs it, up to
-   **3 attempts per head SHA**.
+   **3 attempts per head SHA** — failed/timed-out runs consume attempts too,
+   so repeated failures cannot burn provider quota without bound. Diffs over
+   2M chars are refused before any provider spend; empty-diff PRs are exempt
+   at the gate (nothing to review).
 6. The **Cross-family review** merge check runs automatically on every push.
    In `block` mode (default) it blocks merging until a fresh (<24h),
    head-SHA-matching, coverage-complete cross-family APPROVE exists — legacy
@@ -252,9 +255,10 @@ npm test                    # node --test — full suite: trailers incl.
                             # explicit-family fail-closed, family enforcement,
                             # served-model verification, chunking/aggregation,
                             # JSON verdicts, gate policy + merge-check handler,
-                            # attempt caps, inline anchors, MCP/webtrigger
-                            # tiers, Forge-only pass, placeholder, policy
-                            # permission checks, review deadline budget
+                            # attempt caps (incl. failed runs), inline anchors,
+                            # MCP/webtrigger tiers, Forge-only pass, placeholder,
+                            # policy + run permission checks, review deadline
+                            # budget, family-alias canonicalisation
 npx @forge/cli@16.1.0 lint  # manifest + code lint (clean)
 ```
 
@@ -269,6 +273,10 @@ npx @forge/cli@16.1.0 lint  # manifest + code lint (clean)
   coverage; an incomplete review stores no verdict. 402/429/5xx responses —
   and served-model family mismatches — fall back through the configured
   reviewer chain, then fail closed (merge check blocks).
+- Modal **Run** buttons require the invoking user to hold **write or admin**
+  permission on the repository (verified via `asUser()`, fail closed when
+  unverifiable); the policy toggle requires **admin**. A placeholder
+  verdict is hard-blocked from ever satisfying the gate.
 - Webtrigger tokens are **header-only** (`X-ReviewRelay-Token`) and tiered:
   the admin token may use every action; the restricted companion token
   (held by the Jira companion prototype) may only call

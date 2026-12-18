@@ -98,8 +98,11 @@ test('runCrossReview: oversize diff chunked in full (no truncation), builder esc
   const attemptsAt = order.indexOf('store:verdict-attempts:repo-uuid:2:abc123head');
   const historyAt = order.indexOf('store:verdict-history:repo-uuid:2');
   assert.ok(commentAt >= 0 && verdictAt > commentAt, 'comment posts before verdict store');
-  assert.ok(attemptsAt > verdictAt, 'per-head attempt counter persists after verdict');
-  assert.ok(historyAt > attemptsAt, 'audit history append follows the counter');
+  // 2026-12-18 review: the attempt is consumed at run START (before any
+  // provider spend), so failed/timed-out runs count against the cap too;
+  // the first counter write therefore precedes the comment/verdict writes.
+  assert.ok(attemptsAt >= 0 && attemptsAt < commentAt, 'attempt consumed before provider spend (comment/verdict writes)');
+  assert.ok(historyAt > verdictAt, 'audit history append follows the verdict store');
   const stored = store.get('verdict:repo-uuid:2');
   assert.equal(stored.diffTruncated, false);
   assert.equal(stored.diffComplete, true);

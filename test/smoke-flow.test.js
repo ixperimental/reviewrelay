@@ -152,7 +152,7 @@ test('Mistral-built PR is reviewed by Muse; Mistral candidate is never called', 
     }
     return {
       ok: true, status: 200,
-      text: async () => JSON.stringify({ choices: [{ message: { content: jsonReview('APPROVE', 'ok.', [{ severity: 'minor', file: null, line: null, problem: 'style.', fix: null }], []) } }] }),
+      text: async () => JSON.stringify({ id: 'gen-smoke-1', model: body.model, choices: [{ message: { content: jsonReview('APPROVE', 'ok.', [{ severity: 'minor', file: null, line: null, problem: 'style.', fix: null }], []) } }] }),
     };
   };
   const res = await reviewWithFallback({
@@ -178,7 +178,7 @@ test('Mistral-built PR: Muse 429 falls through to next cross-family reviewer, ne
     }
     return {
       ok: true, status: 200,
-      text: async () => JSON.stringify({ choices: [{ message: { content: jsonReview('REQUEST_CHANGES', 'bug.', [{ severity: 'major', file: 'x.js', line: 1, problem: 'x', fix: 'y' }], []) } }] }),
+      text: async () => JSON.stringify({ id: 'gen-smoke-2', model: body.model, choices: [{ message: { content: jsonReview('REQUEST_CHANGES', 'bug.', [{ severity: 'major', file: 'x.js', line: 1, problem: 'x', fix: 'y' }], []) } }] }),
     };
   };
   const res = await reviewWithFallback({

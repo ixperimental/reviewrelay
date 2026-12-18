@@ -27,10 +27,54 @@ const FAMILY_PATTERNS = [
   [/starcoder|stable[-_ ]?code/i, 'stability-starcoder'],
 ];
 
-/** Normalize a declared family string: lowercase, spaces/underscores -> hyphens. */
+/**
+ * Canonical aliases for explicit `(family: …)` declarations. Without this,
+ * `(family: claude)` stays the string "claude" while pattern-detected Claude
+ * builders are "anthropic-claude" — exact-match family filters would then
+ * let a Claude reviewer (Forge candidate) review a Claude builder declaring
+ * the short alias. Every known shorthand maps to the family ID its
+ * pattern-detected form produces, so both spellings compare equal.
+ */
+const FAMILY_ALIASES = {
+  muse: 'meta-muse',
+  claude: 'anthropic-claude',
+  anthropic: 'anthropic-claude',
+  gpt: 'openai-gpt',
+  openai: 'openai-gpt',
+  chatgpt: 'openai-gpt',
+  codex: 'openai-gpt',
+  google: 'google-gemma',
+  gemma: 'google-gemma',
+  llama: 'meta-llama',
+  codestral: 'mistral',
+  devstral: 'mistral',
+  magistral: 'mistral',
+  ministral: 'mistral',
+  glm: 'zhipu-glm',
+  zhipu: 'zhipu-glm',
+  'z-ai': 'zhipu-glm',
+  nemotron: 'nvidia-nemotron',
+  nvidia: 'nvidia-nemotron',
+  kimi: 'moonshot-kimi',
+  moonshot: 'moonshot-kimi',
+  grok: 'xai-grok',
+  xai: 'xai-grok',
+  flint: 'recursive-flint',
+  recursive: 'recursive-flint',
+  command: 'cohere-command',
+  cohere: 'cohere-command',
+  phi: 'microsoft-phi',
+  'phi-3': 'microsoft-phi',
+  'phi-4': 'microsoft-phi',
+  starcoder: 'stability-starcoder',
+  stability: 'stability-starcoder',
+};
+
+/** Normalize a declared family string: lowercase, spaces/underscores -> hyphens, then canonicalise known aliases. */
 function normalizeFamily(v) {
   const s = String(v || '').trim().toLowerCase().replace(/[\s_]+/g, '-').replace(/^-+|-+$/g, '');
-  return s || null;
+  if (!s) return null;
+  return FAMILY_ALIASES[s] || s;
 }
 
 /**
@@ -169,4 +213,4 @@ function isCrossFamily(builderFamily, reviewerFamily) {
   return Boolean(builderFamily && reviewerFamily && builderFamily !== reviewerFamily);
 }
 
-module.exports = { modelFamily, messageText, parseTrailers, builderFromCommits, isCrossFamily, normalizeFamily, explicitFamily };
+module.exports = { modelFamily, messageText, parseTrailers, builderFromCommits, isCrossFamily, normalizeFamily, explicitFamily, FAMILY_ALIASES };
