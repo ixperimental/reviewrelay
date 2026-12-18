@@ -128,6 +128,11 @@ H.264 CRF 18; audio rides the same cuts, so A/V sync is preserved.
 1:32, 1:43, 1:52, 2:03, 2:07, 2:16, 2:27. All 15 cues verified present and
 audible after cutting (per-cue loudness check, −16.6 to −18.2 dB mean).
 
+The same 11 removals were also applied to the original silent cut, giving
+**`video-final3-tight-silent.mp4`** (2:46, video-only stream, no audio) with
+frame-identical timings to the voiced tight cut — usable as a clean base for
+a future re-recorded voiceover without re-timing Table 1.
+
 ## Remaining owner steps
 
 1. Listen to the generated narration pass (`video-final2-voiced-tight.mp4`,
