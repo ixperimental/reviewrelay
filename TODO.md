@@ -169,22 +169,19 @@ gitignored. Tests 157/157, Forge lint clean.
   (policy writes fail closed by contrast). Best effort: log the fallback
   (function logs) and surface a distinct `unresolved` code path in the
   MCP verdict handler once observed in prod logs.
-- [ ] **Repo-permission lookup is single-page.** `currentUserRepoPermission`
-  queries with `pagelen=10` under a `q=` filter (in practice one match) —
-  if Bitbucket ever returns unfiltered pages, a >10-entry permission list
-  could false-deny write/admin and fail closed (safe direction). Best
-  effort: follow `next` links up to a small cap while hardening.
+- [x] **Repo-permission lookup pagination.** `currentUserRepoPermission`
+  follows same-origin `next` links for up to three pages when the repository
+  is not present on the first `pagelen=10` response; it still fails closed
+  when the bounded lookup cannot find a matching permission.
 - [ ] **No frontend render tests.** The modal JSX is covered only by
   Forge lint + manual smokes; unit tests stub the backend. Best effort:
   a Forge UI Kit render smoke (deploy dev → open modal) is already in
   the runbook checklist — keep it mandatory after any frontend change,
   and consider a lightweight bridge-stub render test post-hackathon.
-- [ ] **Demo scripts assume `main` + PowerShell 5.1 UTF‑8 BOM.**
-  `scripts/demo-pr.ps1` switches to `main` and `Set-Content -Encoding
-  UTF8` writes a BOM into `calc.js` (harmless for Node, surprising
-  elsewhere). Best effort: detect the repo default branch via
-  `git symbolic-ref refs/remotes/origin/HEAD`, write with
-  `UTF8Encoding($false)` on PS 5.1 — owner-demo tooling only, not
+- [x] **Demo scripts default branch and PowerShell 5.1 UTF-8.**
+  `scripts/demo-pr.ps1` detects the target branch from
+  `refs/remotes/origin/HEAD` and both demo scripts write `calc.js` with
+  `UTF8Encoding($false)` to avoid a BOM. Owner-demo tooling only, not
   judge-facing.
 - [ ] **Pipelines example installs packages every run.** `apt-get install
   curl ca-certificates python3` on each PR pipeline is slow/fragile;

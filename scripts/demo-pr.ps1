@@ -40,7 +40,12 @@ if (-not (Test-Path (Join-Path $WorkDir '.git'))) {
   Invoke-Git clone $RepoUrl $WorkDir
 }
 Set-Location $WorkDir
-Invoke-Git switch main
+$defaultBranchRef = Invoke-Git symbolic-ref --quiet --short refs/remotes/origin/HEAD
+if (-not $defaultBranchRef -or $defaultBranchRef -notmatch '^origin/(.+)$') {
+  throw 'Could not detect the demo repository default branch. Run: git remote set-head origin --auto'
+}
+$defaultBranch = $Matches[1]
+Invoke-Git switch $defaultBranch
 Invoke-Git switch -C demo/cross-review
 
 $content = @'
@@ -53,7 +58,7 @@ export function greet(name) {
   return `Hello, ${name}`;
 }
 '@
-Set-Content -LiteralPath '.\calc.js' -Value $content -Encoding UTF8
+[System.IO.File]::WriteAllText((Join-Path $WorkDir 'calc.js'), $content, [System.Text.UTF8Encoding]::new($false))
 
 Invoke-Git add calc.js
 Invoke-Git -c user.name=reviewrelay-demo -c user.email=owner@example.invalid commit -m @'
@@ -67,6 +72,6 @@ Invoke-Git push -u origin demo/cross-review
 Write-Host ''
 Write-Host 'Branch pushed: demo/cross-review'
 Write-Host 'Next (browser): open the repo -> Pull requests -> Create pull request'
-Write-Host '  source: demo/cross-review  target: main'
+Write-Host "  source: demo/cross-review  target: $defaultBranch"
 Write-Host 'Your repo URL:'; Write-Host $RepoUrl
 Write-Host 'Then on the PR page: ... menu -> "Request cross-family review"'

@@ -45,7 +45,7 @@ export function greet(name) {
   return `Hello, ${name}`;
 }
 '@
-Set-Content -LiteralPath '.\calc.js' -Value $content -Encoding UTF8
+[System.IO.File]::WriteAllText((Join-Path $WorkDir 'calc.js'), $content, [System.Text.UTF8Encoding]::new($false))
 
 Invoke-Git add calc.js
 Invoke-Git -c user.name=reviewrelay-demo -c user.email=owner@example.invalid commit -m @'

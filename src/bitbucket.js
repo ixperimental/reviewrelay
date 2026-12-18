@@ -218,14 +218,24 @@ async function currentUserRepoPermission(workspaceRef, repoRef, client) {
   // q must go through the route template unencoded — route URI-encodes each
   // interpolation itself (a pre-encoded value would be double-encoded).
   const q = `repository.full_name="${fullName}"`;
-  const page = await bbJson(
-    route`/2.0/workspaces/${fullName.split('/')[0]}/permissions/repositories?q=${q}&pagelen=10`,
-    'getRepoPermission',
-    userClient
-  );
-  const values = (page && page.values) || [];
-  const match = values.find((v) => v && v.repository && v.repository.full_name === fullName);
-  return (match && match.permission) || null;
+  let next = route`/2.0/workspaces/${fullName.split('/')[0]}/permissions/repositories?q=${q}&pagelen=10`;
+  const seen = new Set();
+  // The q filter should normally return one item. Follow a few pages in case
+  // Bitbucket returns an unfiltered or unexpectedly large permission list.
+  for (let page = 0; page < 3; page += 1) {
+    const key = String(next);
+    if (seen.has(key)) break;
+    seen.add(key);
+    const data = await bbJson(next, 'getRepoPermission', userClient);
+    const values = (data && data.values) || [];
+    const match = values.find((v) => v && v.repository && v.repository.full_name === fullName);
+    if (match) return match.permission || null;
+    if (!data || !data.next) return null;
+    const following = nextPagePath(data.next);
+    if (!following) return null;
+    next = following;
+  }
+  return null;
 }
 
 /**

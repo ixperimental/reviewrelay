@@ -28,6 +28,51 @@ const bb = require('../src/bitbucket');
 
 const REPO_UUID = '9f1c2b3a-0000-4000-8000-000000000001';
 
+test('currentUserRepoPermission follows a bounded next page to find the repository', async () => {
+  const seen = [];
+  const pages = [
+    { full_name: 'ws/target' },
+    {
+      values: Array.from({ length: 10 }, (_, i) => ({
+        repository: { full_name: `ws/repo-${i}` }, permission: 'read',
+      })),
+      next: 'https://api.bitbucket.org/2.0/workspaces/ws/permissions/repositories?page=2',
+    },
+    {
+      values: [{ repository: { full_name: 'ws/target' }, permission: 'write' }],
+    },
+  ];
+  const client = {
+    requestBitbucket: async (url) => {
+      seen.push(String(url));
+      return { ok: true, status: 200, text: async () => JSON.stringify(pages[seen.length - 1]) };
+    },
+  };
+
+  assert.equal(await bb.currentUserRepoPermission('ws', 'target', client), 'write');
+  assert.equal(seen.length, 3);
+  assert.ok(seen[2].includes('permissions/repositories?page=2'));
+});
+
+test('currentUserRepoPermission stops after three pages and denies when not found', async () => {
+  let calls = 0;
+  const client = {
+    requestBitbucket: async () => {
+      calls += 1;
+      const body = calls === 1
+        ? { full_name: 'ws/target' }
+        : {
+            values: [],
+            next: `https://api.bitbucket.org/2.0/workspaces/ws/permissions/repositories?page=${calls}`,
+          };
+      return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+    },
+  };
+
+  assert.equal(await bb.currentUserRepoPermission('ws', 'target', client), null);
+  assert.equal(calls, 4); // repo lookup + the three-page cap
+});
+
 test('slug workspace + unbraced repo UUID: slug form first, braced second', () => {
   const cs = bb.repoPathCandidates('one-atlas-ogci', REPO_UUID);
   assert.equal(cs[0].workspace, 'one-atlas-ogci');
