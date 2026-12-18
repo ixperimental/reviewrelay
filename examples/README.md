@@ -5,18 +5,20 @@
 All demo video assets and the narration script live in this folder:
 
 - `DEMO-SCRIPT.md` — time-coded shot table + voiceover script (tight-cut timings in Table 1)
-- `video-final2-voiced-tight.mp4` — **submission cut** (2:46, AI narration, US voice)
-- `video-final2-voiced-tight-uk.mp4` — same cut/timings with UK male voice (en-GB-RyanNeural)
-- `video-final3-tight-silent.mp4` — silent tight cut, identical timings (re-record base)
-- `video-final2-voiced.mp4` — full-length voiced cut (4:51)
-- `video-final2.mp4` — original silent full cut; `video-final.mp4` / `video-clean.mp4` — v1 takes; `*.mkv` — raw recordings
+- `rr-demo-voiced-v3-tight.mp4` — **submission cut** (3:04, AI narration, en-US-ChristopherNeural, −16 LUFS)
+- `rr-silent-master-v3.mp4` — silent master the tight cut was built from (4:38, no narration)
 
 ## MCP client config — `mcp-client.example.json`
 
-Example MCP client configuration for the `rovo:mcp` bonus path. Note the
+Example MCP client configuration for the `rovo:mcp` bonus path — the
+submission's **primary bonus claim (Best app with Atlassian MCP)**. Note the
 endpoint in the file is the developer-managed Path-B Jira companion — it is
-**not** usable from a judge's fresh install of this submission (see the
-availability table in `../README.md`).
+**not** usable from a judge's fresh install of this submission (MCP exposure
+requires site-admin enablement per workspace; see the availability table in
+`../README.md`).
+
+The live verification record — verbatim tool responses from the VS Code
+Copilot session (2026-12-17/18): [`MCP-VERIFICATION.md`](MCP-VERIFICATION.md).
 
 ## Bitbucket Pipelines auto-trigger — `bitbucket-pipelines.yml`
 

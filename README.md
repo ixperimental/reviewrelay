@@ -6,7 +6,7 @@
 *The builder never reviews its own work.*
 
 **Try it:** [Judge runbook](docs/JUDGE-RUNBOOK.md) ·
-[Demo script](examples/DEMO-SCRIPT.md) · [Demo video](examples/video-final2-voiced-tight.mp4) ·
+[Demo script](examples/DEMO-SCRIPT.md) · [Demo video](examples/rr-demo-voiced-v3-tight.mp4) ·
 [Cross-review skill](skills/reviewrelay-cross-review/SKILL.md)
 
 ---

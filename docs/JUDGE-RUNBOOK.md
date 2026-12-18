@@ -4,14 +4,24 @@
 > draft. Internal owner checklist is at the bottom — do not paste that part
 > into Devpost.
 >
-> **Bonus targeting: the manifest declares `rovo:agent` and `rovo:mcp`, making
-> the app eligible for Best Agents and Best app with Atlassian MCP. On the
-> Bitbucket-only install, the agent does not appear in the Jira Rovo picker.
-> MCP was verified only through a separate Jira companion on a
-> developer-managed paired install; that companion is not part of this
-> submission, and its fixed endpoint is not usable from a judge's fresh
-> install. The judge-facing demo paths are the Bitbucket PR action and merge
-> check. One submission can win at most one bonus prize.**
+> **Bonus targeting (primary: Best app with Atlassian MCP).** The manifest
+> declares `rovo:mcp` + three Forge actions (`get-pr-context`,
+> `request-cross-review`, `get-review-verdict`) — the submission's MCP
+> story. **Verified live 2026-12-17/18** from VS Code Copilot (agent mode)
+> against the developer-managed Jira companion install: real PR context via
+> `get-pr-context`, and a full cross-family review via
+> `request-cross-review` (mistral builder → zhipu-glm reviewer, APPROVE,
+> PR comment posted). That companion is not part of the submission and its
+> fixed endpoint is not usable from a judge's fresh install (MCP exposure
+> requires site-admin enablement per workspace — Atlassian's design);
+> this is disclosed as an ecosystem limitation, and the judge-facing demo
+> paths remain the Bitbucket PR action and merge check.
+> Verbatim tool responses: [`examples/MCP-VERIFICATION.md`](../examples/MCP-VERIFICATION.md).
+> The manifest also declares `rovo:agent` (Best Agents eligibility), but the
+> agent does not appear in the Jira Rovo picker on a Bitbucket-only install
+> (verified live) — it is claimed for eligibility only, with MCP as the
+> bonus the submission can actually evidence. One submission can win at
+> most one bonus prize.**
 
 ---
 
@@ -21,7 +31,7 @@
 
 **Category:** Apps for Software Teams
 
-**Bonus prizes claimed:** Best Agents · Best app with Atlassian MCP
+**Bonus prizes claimed:** Best app with Atlassian MCP (primary) · Best Agents
 
 ### The problem
 
@@ -77,7 +87,11 @@ Forge app (Node.js runtime) installed on Bitbucket Cloud with:
   actions below (Best Agents bonus).
 - `rovo:mcp` + three Forge `action`s (`get-pr-context`,
   `request-cross-review`, `get-review-verdict`) — the same actions exposed
-  as MCP tools for Rovo Studio / external MCP clients (MCP bonus).
+  as MCP tools for Rovo Studio / external MCP clients (MCP bonus, the
+  submission's primary bonus claim). **Verified live** 2026-12-17/18 from
+  VS Code Copilot agent mode: real PR context, then a full cross-family
+  review (mistral → zhipu-glm, APPROVE, PR comment posted) through MCP
+  tool calls.
 - Forge KVS (`storage:app`) for verdicts, attempt history, and per-repo
   policy; resolver/webtrigger timeout budgets threaded through provider
   calls; server-side-egress-only provider calls (OpenRouter / Mistral,
@@ -99,12 +113,15 @@ works without it.
 4. PR page -> `...` menu -> **Request cross-family review**. Expect:
    one-line preview (builder -> suggested cross-family reviewer · BLOCK),
    then a REQUEST_CHANGES comment with the actual reviewer model + request
-   ID recorded — pass 1 ours (gates) plus pass 3 Rovo Code Reviewer manual
-   marker (author runs it from the Code Reviewer panel). The separate blue
-   **Run Forge LLM review** button below the main Run executes
-   pass 2 separately (currently a disclosed placeholder — Forge LLM API
-   disabled, no model call or billing; expect its own done state and
-   standalone comment, gate unchanged).
+   ID recorded. The separate blue **Run Forge LLM review** button below
+   the main Run executes the separate Forge pass **live** (v10.30.0):
+   it is pinned to the Claude family, so on a non-Claude-built PR a real
+   APPROVE from it is genuinely cross-family and satisfies the merge gate;
+   on a Claude-built PR it is a same-family second opinion and cannot gate.
+   It posts its own standalone comment; gate unchanged by the button press
+   itself. **How to compare with Rovo** (lower on the panel) shows manual
+   steps for running Rovo Code Reviewer yourself and comparing — ReviewRelay
+   cannot invoke Rovo, and no comment is posted by that button.
 5. Fix the bug, push (same trailer). Expect: merge blocked — the stored
    verdict is bound to the old head SHA.
 6. Re-request the review (main Run button) at the new head. Expect
@@ -146,11 +163,13 @@ works without it.
   product paths.
 - Reviewer calls use owner-configured provider keys held in Forge app
   variables; judges need no keys or extra configuration.
-- The Forge LLM pass is **disabled by default** (owner decision: Forge LLM
-  usage is billed to the app developer with no free allowance): the
-  separate Forge button returns a disclosed placeholder verdict and makes no API
-  call. Re-enable only via the `REVIEWRELAY_FORGE_LLM_ENABLED=true` app
-  variable (developer action, not a judge step).
+- The Forge LLM pass is **live but family-pinned** (v10.30.0): it always
+  reviews with the Claude family via the owner's Forge LLM entitlement. On a
+  non-Claude-built PR its real APPROVE satisfies the merge gate (it is a
+  genuinely cross-family review under the same contract as the primary:
+  fresh, head-SHA-matching, full-diff coverage); on a Claude-built PR it is
+  a same-family second opinion and cannot gate. Judges need no
+  configuration for it.
 - Optional and **separate from ReviewRelay**: judges/users may also connect
   their own MCP client to Atlassian’s Rovo MCP server
   (`https://mcp.atlassian.com/v2/mcp`) to explore linked PR/Jira context.
@@ -181,11 +200,11 @@ works without it.
       Atlassian account; record date / account / prod version / result.
       (Prior prod-v2.1.0 pass on reviewrelay-judge-sandbox predates this build.)
 - [x] Final functionality take recorded + assembled. **Submission video:
-      `examples/video-final2-voiced-tight.mp4`** (2:46, AI narration; segments:
-      buggy PR → primary REQUEST_CHANGES → separate Forge placeholder pass →
-      merge-blocked dialog → APPROVE → refusal PR on unknown builder).
-      Silent equivalent with identical timings:
-      `examples/video-final3-tight-silent.mp4`. Script:
+      `examples/rr-demo-voiced-v3-tight.mp4`** (3:04, AI narration; segments:
+      Rovo compare panel → live Forge pass (catches the bug) → unknown-builder
+      refusal → cross-family REQUEST_CHANGES + audit comment → merge blocked
+      → re-run at the fixed head → APPROVE → check flips green). Silent
+      master: `examples/rr-silent-master-v3.mp4`. Script:
       `examples/DEMO-SCRIPT.md`. Rovo-agent beat **dropped** — verified
       2026-12-15 the agent does not surface in the Rovo picker on this
       Bitbucket-only install. Remaining: public YouTube upload only
@@ -195,8 +214,11 @@ works without it.
       run one live end-to-end review, then leave the app untouched.
 - [ ] Restore the strict OpenRouter ZDR privacy setting **after judging
       ends (Feb 3)** — restoring it in December can re-block `:free`
-      endpoints during the judging window (see CODEGEIST-RULES-FORUM-REVIEW §4),
-      per `docs/control/TASKS.md` T-003 notes.
+      endpoints during the judging window.
 - [ ] Devpost form: category Software Teams; claim Best Agents and Best app
        with Atlassian MCP; paste the text above;
       confirm install link + public video link resolve logged-out.
+      **Devpost deadline: Dec 22, 2026, 12:00 PM PST** (owner target Dec 20
+      for margin); judging Jan 5 – Feb 3; public YouTube demo must be
+      under 5 minutes (tight cut is 3:04 ✓); a project may win at most one
+      bonus prize (both are claimed for eligibility).
