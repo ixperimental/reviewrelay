@@ -96,10 +96,40 @@
 - No end card exists in the cut, so cue 7b carries the closing line over the
   refusal error itself.
 
+## Tight cut (`video-final2-voiced-tight.mp4`)
+
+A second cut was produced by removing every interval that was **both frozen
+(no on-screen motion) and silent (no voice)** for ≥2 s in the voiced cut,
+keeping a 0.3 s buffer at each edge so no word or scroll beat is clipped.
+11 intervals, **125.2 s removed: 4:51 → 2:46**. Narration text is unchanged;
+only cue start times shift (44–125 s earlier by the end). Video re-encoded
+H.264 CRF 18; audio rides the same cuts, so A/V sync is preserved.
+
+**Table 2 — Removed Dead Intervals (original voiced-cut timestamps)**
+
+| # | Removed interval | Duration | What it was |
+|---|---|---|---|
+| 1 | 0:45.6–0:51.3 | 5.7 s | Idle modal held before the primary run |
+| 2 | 0:53.9–1:06.9 | 12.9 s | Modal held while the pre-warmed verdict returned |
+| 3 | 1:16.0–1:17.9 | 1.9 s | Pause before the comment scroll narration |
+| 4 | 1:27.9–1:32.5 | 4.6 s | End of the S3 comment scroll |
+| 5 | 1:43.9–1:52.9 | 9.0 s | Idle modal held before the Forge button press |
+| 6 | 2:05.8–2:47.9 | 42.1 s | Forge done screen / comment scroll held in silence |
+| 7 | 3:07.6–3:17.2 | 9.6 s | Hold after the fix-push beat, before the merge attempt |
+| 8 | 3:27.7–3:36.6 | 8.9 s | Merge-blocked dialog held after the narration |
+| 9 | 3:41.6–4:00.9 | 19.3 s | Idle modal held before the re-review verdict |
+| 10 | 4:08.0–4:17.1 | 9.1 s | APPROVE screen held before the PR #7 cut |
+| 11 | 4:29.8–4:31.8 | 2.0 s | Loading beat before the refusal error |
+
+**Tight-cut cue starts:** 0:00, 0:05, 0:24, 0:41, 0:48, 0:57, 1:10, 1:19,
+1:32, 1:43, 1:52, 2:03, 2:07, 2:16, 2:27. All 15 cues verified present and
+audible after cutting (per-cue loudness check, −16.6 to −18.2 dB mean).
+
 ## Remaining owner steps
 
-1. Listen to the generated narration pass (`video-final2-voiced.mp4`) end to
-   end; flag any mispronunciation before upload.
+1. Listen to the generated narration pass (`video-final2-voiced-tight.mp4`,
+   2:46 — or `video-final2-voiced.mp4`, 4:51, if the full holds are preferred)
+   end to end; flag any mispronunciation or jarring join before upload.
 2. Upload **public** to YouTube (respond to any synthetic-media disclosure
    prompt; add the TTS disclosure line to the description).
 3. Verify logged-out playback and that duration shows under 5:00.
