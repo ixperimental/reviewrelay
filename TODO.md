@@ -135,7 +135,7 @@ comparisons, `getReviewContext` prId normalisation, webtrigger query-array
 flattening, debug context-keys dump removed from an error message, frontend
 `#NaN` guard + policy-refresh preview guard, `error` declared in two MCP
 action output schemas, `REVIEWRELAY_COMPANION_TOKEN` documented, `.env.*`
-gitignored. Tests 157/157, Forge lint clean.
+gitignored. Tests 159/159, Forge lint clean.
 
 ## Remaining issues found 2026-12-18 (not fixed — best-effort fix path)
 
@@ -196,3 +196,20 @@ gitignored. Tests 157/157, Forge lint clean.
   confirms the pinned id resolves; if it 404s, fallthrough already
   degrades to the primary chain, but the dedicated pass would always
   error — fix the id and redeploy.
+
+## Owner task progress ? 2026-12-18
+
+- Commit `ef4da62` pushed to `main`; demo scripts now detect the repository
+  default branch and write UTF-8 without a BOM. Permission lookup follows
+  same-origin pagination for up to three pages. Tests: 159/159; Forge lint
+  clean.
+- Build deployed to development as version 10.32.0. `forge install list`
+  reports the development install Up-to-date. The production judge sandbox
+  remains on version 4; production deployment is held until the Forge LLM
+  setting matches the submission video.
+- Production variables include `OPENROUTER_API_KEY`,
+  `REVIEWRELAY_COMPANION_TOKEN`, and `REVIEWRELAY_TRIGGER_TOKEN`. Values
+  were not read; key validity and provider availability remain unverified.
+- Public YouTube/Devpost work remains blocked by unavailable browser access
+  in this session. The required MIT vs Apache-2.0 license choice remains
+  with the owner.
