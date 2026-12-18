@@ -10,15 +10,11 @@ Design, Potential Impact, Innovation, Presentation — in that tie-break order).
 
 ## P0 — blockers for tomorrow's submission
 
-- [ ] **Deploy the current code to prod.** Judges install the *deployed*
-  Forge app, not this repo HEAD. The 2026-12-18 review fixes (test runner,
-  timer `unref`, truncated-cache, verdict freshness, resolver budget, MCP
-  run-permission, request-ID escaping, family-alias canonicalisation, safe
-  Bitbucket JSON parsing) are in the working tree only.
-  Best effort: commit + push → `forge deploy` (prod) → confirm
-  `install list` shows Up-to-date in the judge sandbox → one live
-  end-to-end smoke (REQUEST_CHANGES → push fix → APPROVE → gate flips) →
-  record prod version + date in `docs/JUDGE-RUNBOOK.md` checklist.
+- [x] **Deploy current code to production.** Commit `ef4da62` and the
+  Forge LLM disclosure update were pushed; production deployed as v4.24.0 on
+  2026-12-18, and `forge install list` reports the judge sandbox Up-to-date.
+  `REVIEWRELAY_FORGE_LLM_ENABLED` remains unset. The live end-to-end UI smoke
+  (REQUEST_CHANGES -> fix -> APPROVE -> gate flips) is still pending.
 - [x] **Forge LLM production default and recording disclosure.** Keep
   `REVIEWRELAY_FORGE_LLM_ENABLED` unset in production; this is intentionally
   disabled by default and returns a disclosed placeholder without billing.
@@ -193,17 +189,16 @@ gitignored. Tests 159/159, Forge lint clean.
   degrades to the primary chain, but the dedicated pass would always
   error — fix the id and redeploy.
 
-## Owner task progress ? 2026-12-18
+## Owner task progress - 2026-12-18
 
 - Commit `ef4da62` pushed to `main`; demo scripts now detect the repository
   default branch and write UTF-8 without a BOM. Permission lookup follows
   same-origin pagination for up to three pages. Tests: 159/159; Forge lint
   clean.
-- Build deployed to development as version 10.32.0. `forge install list`
-  reports the development install Up-to-date. The production judge sandbox
-  remains on version 4. Production will keep the
-  Forge LLM pass disabled by default; the demo script and judge runbook now
-  disclose that the video was recorded with it enabled.
+- Build deployed to development as version 10.32.0 and production as
+  version 4.24.0. `forge install list` reports both installs Up-to-date.
+  The Forge LLM pass remains disabled in production; the demo script and
+  judge runbook disclose that the video was recorded with it enabled.
 - Production variables include `OPENROUTER_API_KEY`,
   `REVIEWRELAY_COMPANION_TOKEN`, and `REVIEWRELAY_TRIGGER_TOKEN`. Values
   were not read; key validity and provider availability remain unverified.

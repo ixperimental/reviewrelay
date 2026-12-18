@@ -210,6 +210,12 @@ works without it.
       repo write/admin (verified as the invoking user) and the MCP
       `request-cross-review` action applies the same check — deployment
       of that batch is tracked in TODO.md (P0).
+- [x] Deploy submission build (2026-12-18): production v4.24.0, installed
+      on `reviewrelay-judge-sandbox` (Forge CLI reports Up-to-date). The
+      Forge LLM pass remains disabled by default; the live Forge pass in the
+      submission video was recorded while the setting was enabled. The
+      end-to-end UI smoke remains pending because browser access was
+      unavailable during this deployment.
 - [ ] Fresh-workspace judge test with the script above, from a clean
       Atlassian account; record date / account / prod version / result.
       (Prior prod-v2.1.0 pass on reviewrelay-judge-sandbox predates this build.)
