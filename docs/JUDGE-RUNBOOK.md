@@ -180,7 +180,7 @@ works without it.
 - [ ] Fresh-workspace judge test with the script above, from a clean
       Atlassian account; record date / account / prod version / result.
       (Prior prod-v2.1.0 pass on reviewrelay-judge-sandbox predates this build.)
-- [x] Final functionality take recorded + assembled (`video-final.mp4`,
+- [x] Final functionality take recorded + assembled (`examples/video-final.mp4`,
       2:44, silent; segments: buggy PR #9 → primary REQUEST_CHANGES →
       separate Forge placeholder pass → merge-blocked dialog → APPROVE →
       refusal PR #7). Rovo-agent beat **dropped** — verified 2026-12-15 the
