@@ -43,7 +43,8 @@ and family detection is a name-pattern heuristic plus explicit declaration.
 No keys or configuration are needed — reviewer providers are preconfigured in
 the production app.
 
-1. Install the app from the submission link into a Bitbucket workspace.
+1. Install the app from the [installation link](https://is.gd/V8r1RH) into a
+   Bitbucket workspace (workspace admin required).
 2. Open a PR whose commits carry an AI-builder trailer, e.g.
    `Built-by: codestral-latest (Mistral Vibe)`.
 3. Open the PR `...` menu → **Request cross-family review**.
