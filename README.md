@@ -267,7 +267,7 @@ npx forge install           # install into a Bitbucket workspace
 ## Tests
 
 ```bash
-npm test                    # node --test — full suite (159 tests): trailers incl.
+npm test                    # node --test — full suite (160 tests): trailers incl.
                             # explicit-family fail-closed, family enforcement,
                             # served-model verification, chunking/aggregation,
                             # JSON verdicts, gate policy + merge-check handler,
