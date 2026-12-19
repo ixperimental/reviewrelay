@@ -142,6 +142,16 @@ works without it.
     (agent mode): real PR context plus a full APPROVE review (mistral builder
     → zhipu-glm reviewer, PR comment posted).
 
+    In short: the manifest declares `rovo:mcp` plus the three actions above,
+    which is the submission's MCP story and its bonus-prize claim. The
+    companion endpoint is bound to the developer-managed Jira companion
+    install, is not part of the submission, and is not usable from a judge's
+    fresh install because MCP exposure requires site-admin enablement per
+    workspace (Atlassian's design) — disclosed as an ecosystem limitation;
+    the judge-facing demo paths remain the Bitbucket PR action and merge
+    check. Verbatim tool responses:
+    [`examples/MCP-VERIFICATION.md`](../examples/MCP-VERIFICATION.md).
+
 ### Known limitations
 
 - Bitbucket-only install (workspace scopes can't mix with Jira site
