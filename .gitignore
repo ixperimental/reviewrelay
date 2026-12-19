@@ -11,3 +11,6 @@ video-raw.webm
 *.mp4
 *.mkv
 examples/DEMO-SCRIPT.md
+
+# Internal submission-prep notes (local only, never committed)
+TODO.md
