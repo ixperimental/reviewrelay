@@ -27,6 +27,9 @@ trailers.
 - The merge gate blocks until a **fresh, head-SHA-matching, cross-family
   APPROVE** exists. Any new push makes the old verdict stale; attempts per
   head are capped (3) and recorded, so verdicts cannot be shopped for.
+  A real Forge LLM APPROVE (the Forge pass's own standalone record) also
+  satisfies the gate for non-Claude builders under the same contract;
+  placeholders never do.
 - PRs with no trailer are human-authored and **exempt by explicit policy**.
   Per-repo policy (`block` / `warn` / `off`), settable from the PR modal,
   controls rollout from day one.
@@ -111,7 +114,7 @@ mode, and attempt count.
 | Review Pass | Purpose | Merge-Gating Effect | Trigger Mechanism |
 |---|---|---|---|
 | 1. Cross-family review | Primary independent review by a different-family reviewer | **Gates merges** in `block` mode | Modal main button, MCP tool, or webtrigger |
-| 2. Forge LLM review | Forge-hosted Claude second opinion (Forge catalog is Claude-only; skipped, disclosed, for Claude-family builders) | **Gates merges for non-Claude builders** — a real (non-placeholder), fresh, head-matching Forge APPROVE satisfies the block-mode gate under the same contract as pass 1; never stored into the primary record | Separate modal button (own record + comment); included in combined MCP/webtrigger runs. Placeholder unless enabled via app variable — see Security Notes |
+| 2. Forge LLM review | Forge-hosted Claude review (Forge catalog is Claude-only; skipped, disclosed, for Claude-family builders) | **Gates merges for non-Claude builders** — a real (non-placeholder), fresh, head-matching Forge APPROVE from its standalone record satisfies the block-mode gate under the same contract as pass 1; never stored into the primary record | Separate modal button (own record + comment, used by the gate fallback); also included in combined MCP/webtrigger runs as a scorecard section. Placeholder unless enabled via app variable — see Security Notes |
 | 3. Rovo Code Reviewer | Manual comparison help | None | **How to compare with Rovo** button — a help panel only; nothing is posted, and no API exists to invoke or read Rovo's review programmatically |
 
 **Table 2 — Ordered Reviewer Selection and Verification Policy**
@@ -121,7 +124,7 @@ mode, and attempt count.
 | 1 | Muse Ember 1.1 (`:free`) | OpenRouter key | Served-model family checked against requested family; mismatch discards the candidate |
 | 2 | Other OpenRouter `:free` families (Gemma, GLM, Nemotron, Flint) | OpenRouter key | Same served-model check; every builder family in the PR always filtered |
 | 3 | Mistral Codestral (direct API) | Mistral key (optional) | Served-model family checked where returned |
-| 4 | Forge LLMs Claude Sonnet 5.5 (Atlassian-hosted, `@forge/llm`) | None — billed to the app developer per token | No served-model identifier is returned; the pinned requested model is recorded. **Disabled by default**; reached only when enabled and the free pool is unavailable |
+| 4 | Forge LLMs Claude Sonnet 5.5 (Atlassian-hosted, `@forge/llm`) | None — billed to the app developer per token | No served-model identifier is returned; the pinned requested model is recorded. **Disabled by default**; in the primary chain reached only when enabled and the free pool is unavailable, and directly via the standalone Forge button when enabled |
 
 Demo pairing: **Mistral Codestral builds → Muse Ember 1.1 reviews**.
 There is no same-model fallback candidate.
@@ -296,6 +299,10 @@ npx @forge/cli@16.1.0 lint  # manifest + code lint (clean)
 - The Forge LLM API is **disabled by default** (owner decision 2026-12-15):
   the dedicated pass returns a disclosed placeholder verdict with no API
   call or billing, and the primary chain skips the Forge candidate entirely.
+  When enabled (`REVIEWRELAY_FORGE_LLM_ENABLED=true`), a real standalone
+  Forge APPROVE can satisfy the block-mode gate for non-Claude builders
+  (fresh, head-matching, full-coverage, cross-family); placeholders never
+  qualify, in either path.
   Enabling it (`REVIEWRELAY_FORGE_LLM_ENABLED=true`) bills token usage to
   the app developer's Forge bill with no free allowance. The submission video
   shows a live Forge pass recorded while this setting was enabled; the
