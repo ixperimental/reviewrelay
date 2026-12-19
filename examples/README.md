@@ -14,7 +14,7 @@ on the submission form is canonical):
 ## MCP client config — `mcp-client.example.json`
 
 Example MCP client configuration for the `rovo:mcp` bonus path — the
-submission's **primary bonus claim (Best app with Atlassian MCP)**. Note the
+submission's **eligible bonus surface (Best app with Atlassian MCP)**. Note the
 endpoint in the file is the developer-managed Path-B Jira companion — it is
 **not** usable from a judge's fresh install of this submission (MCP exposure
 requires site-admin enablement per workspace; see the availability table in

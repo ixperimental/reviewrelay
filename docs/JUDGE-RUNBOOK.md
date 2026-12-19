@@ -3,7 +3,7 @@
 > Purpose: everything a judge needs, in judge order, plus the Devpost text
 > draft (paste-ready text above; deployment status at the bottom).
 >
-> **Bonus prize claimed: Best app with Atlassian MCP.** The verified MCP
+> **Bonus eligibility: Best app with Atlassian MCP.** The verified MCP
 > path, its companion-install limitation, and verbatim responses are
 > documented where they are relevant: "How it meets the Forge technology
 > requirement" and judge-script step 9 below.
@@ -16,7 +16,7 @@
 
 **Category:** Apps for Software Teams
 
-**Bonus prize claimed:** Best app with Atlassian MCP
+**Bonus eligibility:** Best app with Atlassian MCP
 
 ### The problem
 
@@ -75,7 +75,7 @@ Forge app (Node.js runtime) installed on Bitbucket Cloud with:
 - `rovo:mcp` + three Forge `action`s (`get-pr-context`,
   `request-cross-review`, `get-review-verdict`) — the same actions exposed
   as MCP tools for Rovo Studio / external MCP clients (the submission's
-  bonus-prize claim). **Verified live** 2026-12-17/18 from
+  eligible bonus surface). **Verified live** 2026-12-17/18 from
   VS Code Copilot agent mode: real PR context, then a full cross-family
   review (mistral → zhipu-glm, APPROVE, PR comment posted) through MCP
   tool calls.
@@ -123,16 +123,15 @@ works without it.
 7. Refusal check (30s): commit with `Built-by: banana-7` (no family
    declaration) on a scratch PR and request a review. Expect a refusal
    telling you to declare `(family: <name>)`.
-8. Rovo agent check (expected limitation — no bonus claimed for this
-   surface): search the Rovo agent
+8. Rovo agent check (expected limitation): search the Rovo agent
    picker for "ReviewRelay". **On this Bitbucket-only install expect no
    match** (verified live 2026-12-15 on one-atlas-ogci: picker search and
    Browse agents both return nothing) — the `rovo:agent` module is declared
     and lint-clean, but a workspace-scoped Bitbucket install cannot surface
     in Jira Rovo Chat. The Jira companion below does not make this agent
     available on a judge's fresh install.
-9. Optional MCP check (the bonus-prize claim; developer-managed companion
-    only): if you have access
+9. Optional MCP check (eligible bonus surface: Best app with Atlassian
+    MCP; developer-managed companion only): if you have access
     to the paired Jira companion install, connect an MCP client to its
    endpoint `https://mcp.atlassian.com/forge/5d0df47a-c58f-418c-9961-40ca734f0f29`
     (enabled by the site admin 2026-12-17), then call `get-pr-context` /
@@ -143,7 +142,7 @@ works without it.
     → zhipu-glm reviewer, PR comment posted).
 
     In short: the manifest declares `rovo:mcp` plus the three actions above,
-    which is the submission's MCP story and its bonus-prize claim. The
+    which is the submission's MCP story and its eligible bonus surface. The
     companion endpoint is bound to the developer-managed Jira companion
     install, is not part of the submission, and is not usable from a judge's
     fresh install because MCP exposure requires site-admin enablement per
@@ -163,8 +162,7 @@ works without it.
   submission and its fixed endpoint is not available on a judge's fresh
   install. The Bitbucket app's Rovo agent remains untestable from Jira Rovo
   Chat; the PR action + merge gate are verified end-to-end on the judge
-  install. No bonus prize is claimed for the Rovo agent surface — the
-  claimed bonus is Best app with Atlassian MCP (step 9 above).
+  install.
 - The demo PR's trailer and planted bug are simulated (disclosed) — the
   mechanics under test (family enforcement, SHA-bound gate) are the real
   product paths.

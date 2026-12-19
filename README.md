@@ -161,7 +161,6 @@ The manifest declares a **ReviewRelay Reviewer** agent (name respects the
 `rovo:skill` playbook. The agent does not impersonate any model; family
 enforcement happens in `request-cross-review`, which runs in the invoking
 user's context (`asUser()`). See Table 4 for the install-scope constraint.
-No bonus prize is claimed for this surface.
 
 ### MCP tools (`rovo:mcp`)
 
