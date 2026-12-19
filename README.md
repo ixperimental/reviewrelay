@@ -7,8 +7,6 @@
 
 **Try it:** [Judge runbook](docs/JUDGE-RUNBOOK.md) ·
 [Cross-review skill](skills/reviewrelay-cross-review/SKILL.md)
-(Demo script and video ship with the Codegeist submission — they are
-gitignored here and not in this repo.)
 
 ---
 

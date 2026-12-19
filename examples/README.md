@@ -1,16 +1,5 @@
 # Examples
 
-## Demo videos and script
-
-All demo video assets and the narration script live in this folder on the
-owner's machine — they are **gitignored and not present in a fresh clone**
-(they ship with the Codegeist Devpost submission; the public YouTube link
-on the submission form is canonical):
-
-- `DEMO-SCRIPT.md` — time-coded shot table + voiceover script (tight-cut timings in Table 1)
-- `rr-demo-voiced-v3-tight.mp4` — **submission cut** (3:04, AI narration, en-US-ChristopherNeural, −16 LUFS)
-- `rr-silent-master-v3.mp4` — silent master the tight cut was built from (4:38, no narration)
-
 ## MCP client config — `mcp-client.example.json`
 
 Example MCP client configuration for the `rovo:mcp` bonus path — the
