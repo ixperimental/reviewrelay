@@ -173,10 +173,11 @@ user's context (`asUser()`). See Table 4 for the install-scope constraint.
 | `request-cross-review` | Run the review, post comment, store + return verdict |
 | `get-review-verdict` | Latest stored verdict for a PR |
 
-Verified live 2026-12-17 from VS Code Copilot (agent mode) on the developer
+Verified live 2026-12-17/18 from VS Code Copilot (agent mode) on the developer
 install: `get-pr-context` returned real PR context and `request-cross-review`
 ran a full APPROVE review (Mistral builder → GLM reviewer) with the PR
-comment posted. This verifies the companion prototype, not MCP availability
+comment posted. Verbatim responses: [`examples/MCP-VERIFICATION.md`](examples/MCP-VERIFICATION.md).
+This verifies the companion prototype, not MCP availability
 on a judge's fresh install.
 
 ## Modal Layout

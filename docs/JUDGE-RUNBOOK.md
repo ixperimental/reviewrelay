@@ -22,10 +22,7 @@
 
 AI coding agents now write most of the diff, but the same model family
 usually reviews it — so builder blind spots pass review. Worse, the hosted
-reviewers are opaque: Atlassian describes Rovo Dev as powered by "frontier
-AI models" via "LLM providers" — no model name, no version, no per-request
-disclosure, no picker. Even a careful team cannot prove the reviewer was
-independent of the builder. Independent review is a *policy* claim, and
+reviewers are opaque: at the time this runbook was last verified, Atlassian’s Rovo documentation described the service in terms of frontier models and LLM providers, without identifying a specific model for each review. Check Atlassian’s current documentation for updates. Even a careful team cannot prove the reviewer was independent of the builder. Independent review is a *policy* claim, and
 today nobody can audit it.
 
 ### The solution
@@ -116,15 +113,20 @@ Atlassian install screen).
      return a + b + 1;
    }
    ```
+
+   (Optional exemption check: open another PR with no `Built-by:` trailer —
+   it is treated as human-authored and ReviewRelay does not review or gate
+   it, in any policy mode.)
 4. PR page -> `...` menu -> **Request cross-family review** (allow a few
    seconds for the preview to load). Expect:
    one-line preview (builder -> Reviewer (first choice) · BLOCK (merge
-   blocked)), then — after up to ~25s with the button showing
-   "Running review…" — a REQUEST_CHANGES comment — including an inline finding
-   on the buggy line — with the model that actually served + request ID
-   recorded. The served model may differ from the first choice if that
-   candidate is unavailable; it is always a different family than Mistral
-   for this trailer. The separate blue **Run Forge LLM review** button below
+   blocked)), then expect the review to finish within about 25 seconds. The
+   planted bug is intended to produce a REQUEST_CHANGES verdict; the exact
+   verdict and findings depend on the reviewer model. Inline comments are
+   best effort, so check the main PR comment for the full result. The comment
+   records the model that actually served + request ID. The served model may
+   differ from the first choice if that candidate is unavailable; it is
+   always a different family than Mistral for this trailer. The separate blue **Run Forge LLM review** button below
    the main Run executes the separate Forge pass (real calls only when
    enabled via the `REVIEWRELAY_FORGE_LLM_ENABLED` app variable in the
    deployed app; otherwise a disclosed placeholder verdict):
@@ -152,12 +154,7 @@ Atlassian install screen).
    declaration) on a scratch PR and request a review. Expect a refusal
    telling you to declare `(family: <name>)`.
 8. Rovo agent check (expected limitation): search the Rovo agent
-   picker for "ReviewRelay". **On this Bitbucket-only install expect no
-   match** (verified live 2026-12-15 on one-atlas-ogci: picker search and
-   Browse agents both return nothing) — the `rovo:agent` module is declared
-    and lint-clean, but a workspace-scoped Bitbucket install cannot surface
-    in Jira Rovo Chat. The Jira companion below does not make this agent
-    available on a judge's fresh install.
+   picker for "ReviewRelay". In our verification on Dec 15, 2026, the agent did not appear in the Rovo picker for the tested Bitbucket-only installation (picker search and Browse agents both returned no match). Availability may vary by Atlassian setup; the judge flow does not depend on the Rovo agent or companion MCP install.
 9. Optional MCP check (eligible bonus surface: Best app with Atlassian
     MCP; developer-managed companion only): if you have access
     to the paired Jira companion install, connect an MCP client to its
@@ -165,7 +162,7 @@ Atlassian install screen).
     (enabled by the site admin 2026-12-17), then call `get-pr-context` /
     `request-cross-review`. This endpoint is bound to that install and is not
     part of the submission; judges should skip this step if they only have
-    their fresh install. **Verified live 2026-12-17** from VS Code Copilot
+    their fresh install. **Verified live 2026-12-17/18** from VS Code Copilot
     (agent mode): real PR context plus a full APPROVE review (mistral builder
     → zhipu-glm reviewer, PR comment posted).
 
