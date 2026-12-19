@@ -26,7 +26,7 @@
 
 ## Devpost text (paste-ready, edit only bracketed bits)
 
-**Title:** ReviewRelay — the builder never reviews its own work
+**Title:** ReviewRelay — cross-family AI review for Bitbucket Cloud
 
 **Category:** Apps for Software Teams
 
@@ -44,8 +44,8 @@ today nobody can audit it.
 
 ### The solution
 
-ReviewRelay enforces one rule for **declared AI-built PRs**: the builder
-never reviews its own work.
+ReviewRelay enforces independent review for **declared AI-built PRs**: the
+reviewing model family must differ from the builder's.
 
 - The builder's model family is **declared** in commit trailers
   (`Built-by: codestral-latest (Mistral Vibe)`; unknown families must

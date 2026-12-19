@@ -3,7 +3,7 @@
 ![ReviewRelay](docs/relay-thumbnail-review-relay-russo-3x2.png)
 
 **Cross-family pull-request review for Bitbucket Cloud** — Codegeist 2026 entry.
-*The builder never reviews its own work.*
+*Independent, auditable cross-family review for AI-built PRs.*
 
 **Try it:** [Judge runbook](docs/JUDGE-RUNBOOK.md) ·
 [Cross-review skill](skills/reviewrelay-cross-review/SKILL.md)

@@ -5,8 +5,8 @@ description: Stamp AI-built commits with a Built-by trailer and get the PR revie
 
 # ReviewRelay cross-family review
 
-ReviewRelay enforces one rule for declared AI-built PRs: **the builder never
-reviews its own work.** The builder's model family is declared in commit
+ReviewRelay enforces independent review for declared AI-built PRs: **the
+reviewing model family must differ from the builder's.** The builder's model family is declared in commit
 trailers; ReviewRelay refuses any same-family review in code, posts the
 findings, and (in `block` policy repos) blocks merge until a fresh,
 head-SHA-matching, different-family APPROVE exists.
