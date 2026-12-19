@@ -152,15 +152,16 @@ There is no same-model fallback candidate.
 | `rovo:agent` (**ReviewRelay Reviewer**) | Declared in manifest; not reachable on a Bitbucket-only install | The agent does not appear in the Jira Rovo picker (workspace vs. site scope split). Actions are invocation-ready for whichever surfacing Atlassian enables first |
 | `rovo:mcp` tools | Verified only via a separate developer-managed Jira companion | The companion is **not part of this submission** and its fixed endpoint is tied to that install; judges should not expect MCP to work from a fresh install. Verbatim verification responses: [`examples/MCP-VERIFICATION.md`](examples/MCP-VERIFICATION.md) |
 
-### Rovo agent (`rovo:agent`, Best Agents bonus path)
+### Rovo agent (`rovo:agent`)
 
 The manifest declares a **ReviewRelay Reviewer** agent (name respects the
 30-char limit) bound to the same three actions below, plus a packaged
 `rovo:skill` playbook. The agent does not impersonate any model; family
 enforcement happens in `request-cross-review`, which runs in the invoking
 user's context (`asUser()`). See Table 4 for the install-scope constraint.
+No bonus prize is claimed for this surface.
 
-### MCP tools (`rovo:mcp`, Atlassian MCP bonus path)
+### MCP tools (`rovo:mcp`)
 
 **Table 5 — MCP Tool Reference**
 
