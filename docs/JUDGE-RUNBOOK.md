@@ -187,9 +187,13 @@ works without it.
 
 ## Deployment status
 
-- Production v4.24.0 deployed 2026-12-18; judge-sandbox install Up-to-date.
-  The Forge LLM pass is disabled by default on the judge install (the live
-  pass in the demo video was recorded with it enabled by the owner).
-- Live production UI smoke passed 2026-12-19 on the judge-sandbox PR:
-  modal preview, fresh primary APPROVE with audit comment posted, Forge
-  placeholder run, and the Rovo help panel; merge check passing.
+- Production v4.25.0 deployed 2026-12-19 (dev v10.33.0); both installs
+  Up-to-date. The Forge LLM pass is disabled by default on the judge
+  install (the live pass in the demo video was recorded with it enabled
+  by the owner).
+- Live production UI smoke passed 2026-12-19 on the judge-sandbox PR
+  (v4.24.0): modal preview, fresh primary APPROVE with audit comment
+  posted, Forge placeholder run, and the Rovo help panel; merge check
+  passing. Post-deploy smoke on v4.25.0 the same day: modal render +
+  policy preview, cached primary APPROVE returned cleanly, Forge
+  placeholder run; lint clean, 160 tests passing.
