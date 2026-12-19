@@ -97,10 +97,16 @@ Installation link: https://is.gd/V8r1RH (short mirror of the signed
 installation link in the Devpost submission text — both open the same
 Atlassian install screen).
 
-1. Install ReviewRelay from the installation link above.
-2. (Optional, for the blocking demo) Workspace settings -> enable
-   **Custom merge checks**; on the test repo add **Cross-family review**
-   as a required check (Premium) — otherwise skip to step 4.
+1. Install ReviewRelay from the installation link above: sign in to
+   Atlassian, choose your workspace on the install screen, and confirm the
+   app permissions (**Get app**).
+2. (Optional, for the blocking demo) Confirm custom merge checks are
+   available in your workspace: **Workspace settings** -> search
+   "merge checks" -> **Custom merge checks** should list ReviewRelay.
+   Then on the test repo: **Repository settings** -> search
+   "merge checks" -> **Custom merge checks** -> **Add check** -> select
+   **Cross-family review** for the target branch and set it **Required**
+   if your plan allows (Premium) — otherwise skip to step 4.
 3. Create a branch with one small change and a deliberate bug, commit with
    trailer `Built-by: codestral-latest (Mistral Vibe)`, open a PR. A
    reliable choice is this off-by-one in a new `calc.js`:
@@ -110,9 +116,11 @@ Atlassian install screen).
      return a + b + 1;
    }
    ```
-4. PR page -> `...` menu -> **Request cross-family review**. Expect:
+4. PR page -> `...` menu -> **Request cross-family review** (allow a few
+   seconds for the preview to load). Expect:
    one-line preview (builder -> Reviewer (first choice) · BLOCK (merge
-   blocked)), then a REQUEST_CHANGES comment — including an inline finding
+   blocked)), then — after up to ~25s with the button showing
+   "Running review…" — a REQUEST_CHANGES comment — including an inline finding
    on the buggy line — with the model that actually served + request ID
    recorded. The served model may differ from the first choice if that
    candidate is unavailable; it is always a different family than Mistral
@@ -170,6 +178,20 @@ Atlassian install screen).
     the judge-facing demo paths remain the Bitbucket PR action and merge
     check. Verbatim tool responses:
     [`examples/MCP-VERIFICATION.md`](../examples/MCP-VERIFICATION.md).
+
+### If something looks off
+
+- **No "Request cross-family review" menu item:** confirm ReviewRelay is
+  installed in *this* workspace (not just another one), then refresh the
+  PR page.
+- **Preview stuck on "Loading…":** reopen the modal; the Run buttons work
+  even if the preview fails to load.
+- **Permission error on Run:** you need write or admin permission on the
+  repository (a read-only member cannot run reviews) — ask a maintainer.
+- **Attempt limit reached:** 3 attempts per head SHA (failed runs count
+  too) — push a fix commit; the new head gets a fresh budget.
+- **Unknown-builder refusal:** the trailer's family isn't recognised —
+  declare it explicitly, e.g. `Built-by: my-model (family: my-model)`.
 
 ### Known limitations
 
