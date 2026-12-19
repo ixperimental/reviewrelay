@@ -25,6 +25,10 @@ const FAMILY_PATTERNS = [
   [/command/i, 'cohere-command'],
   [/phi[-_ ]?[34]\b/i, 'microsoft-phi'],
   [/starcoder|stable[-_ ]?code/i, 'stability-starcoder'],
+  [/gemini/i, 'google-gemini'],
+  [/nova/i, 'amazon-nova'],
+  [/sonar/i, 'perplexity-sonar'],
+  [/palmyra/i, 'writer-palmyra'],
 ];
 
 /**
@@ -68,6 +72,12 @@ const FAMILY_ALIASES = {
   'phi-4': 'microsoft-phi',
   starcoder: 'stability-starcoder',
   stability: 'stability-starcoder',
+  gemini: 'google-gemini',
+  nova: 'amazon-nova',
+  sonar: 'perplexity-sonar',
+  perplexity: 'perplexity-sonar',
+  palmyra: 'writer-palmyra',
+  writer: 'writer-palmyra',
 };
 
 /** Normalize a declared family string: lowercase, spaces/underscores -> hyphens, then canonicalise known aliases. */

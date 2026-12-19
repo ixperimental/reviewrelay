@@ -137,3 +137,22 @@ test('explicit (family: …) aliases canonicalise to pattern family IDs (2026-12
   const { REVIEWER_CHAIN: chain } = require('../src/reviewer');
   assert.ok(chain.filter((c) => !families.includes(c.family)).every((c) => c.family !== 'anthropic-claude'));
 });
+
+test('additional OpenRouter families pattern-match (Gemini, Nova, Sonar, Palmyra)', () => {
+  assert.equal(modelFamily('google/gemini-2.5-flash'), 'google-gemini');
+  assert.equal(modelFamily('google/gemini-2.5-pro'), 'google-gemini');
+  assert.equal(modelFamily('amazon/nova-pro-v1'), 'amazon-nova');
+  assert.equal(modelFamily('amazon/nova-lite-v1'), 'amazon-nova');
+  assert.equal(modelFamily('perplexity/sonar-pro'), 'perplexity-sonar');
+  assert.equal(modelFamily('writer/palmyra-x5'), 'writer-palmyra');
+  // Explicit declarations canonicalise onto the same IDs.
+  assert.equal(modelFamily('acme-1 (family: gemini)'), 'google-gemini');
+  assert.equal(modelFamily('acme-1 (family: nova)'), 'amazon-nova');
+  assert.equal(modelFamily('acme-1 (family: sonar)'), 'perplexity-sonar');
+  assert.equal(modelFamily('acme-1 (family: palmyra)'), 'writer-palmyra');
+  assert.equal(modelFamily('acme-1 (family: google-gemini)'), 'google-gemini');
+  // A Gemini builder is cross-family vs the Gemma reviewer candidate and
+  // vice versa (distinct canonical IDs, neither filters the other out).
+  assert.equal(isCrossFamily(modelFamily('google/gemini-2.5-flash'), 'google-gemma'), true);
+  assert.equal(isCrossFamily(modelFamily('google/gemma-4-31b-it:free'), 'google-gemini'), true);
+});
