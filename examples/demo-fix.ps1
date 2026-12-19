@@ -7,7 +7,7 @@
 .NOTES
   Prereqs: demo-pr.ps1 has run; the demo PR (e.g. PR #2 on reviewrelay-test) exists on demo/cross-review with a REQUEST_CHANGES verdict.
   Usage:
-    .\scripts\demo-fix.ps1 -RepoUrl https://bitbucket.org/<workspace>/<repo>.git
+    .\examples\demo-fix.ps1 -RepoUrl https://bitbucket.org/<workspace>/<repo>.git
   The fix removes the deliberate off-by-one. Trailer declares the real builder
   for honesty: Built-by: codestral-latest (Mistral Vibe).
 #>

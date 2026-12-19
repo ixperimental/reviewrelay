@@ -9,7 +9,7 @@
   Prereqs (owner, browser): Bitbucket workspace + test repo exist,
   and `forge install` has completed against that workspace.
   Usage:
-    .\scripts\demo-pr.ps1 -RepoUrl https://bitbucket.org/<workspace>/<repo>.git
+    .\examples\demo-pr.ps1 -RepoUrl https://bitbucket.org/<workspace>/<repo>.git
   Demo pairing:
     Built-by: codestral-latest (Mistral Vibe)
     Reviewed-by: Muse Ember 1.1 (different family; chain tries Muse
