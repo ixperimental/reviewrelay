@@ -140,6 +140,8 @@ There is no same-model fallback candidate.
 | `src/reviewer.js` | Reviewer candidate chain, served-model verification, diff chunking |
 | `src/trailers.js` | `Built-by:` trailer parsing and builder-family identification |
 | `src/bitbucket.js` | Bitbucket REST client (PR context, diff, comments) |
+| `src/mcp.js` | MCP/Rovo action handlers (`get-pr-context`, `request-cross-review`, `get-review-verdict`) |
+| `src/index.js` | Entrypoint wiring manifest handlers to gate/core/mcp modules |
 
 ## Availability Status
 
@@ -195,7 +197,7 @@ rows in its idle state:
    **[Block merges] [Warn only] [Off]** toggle buttons.
 3. **Help row** — bordered **How to compare with Rovo** button on its own
    row. It opens a pure help panel (numbered steps + the note that Rovo does
-   not disclose its exact model family); no PR comment is posted.
+   not disclose its exact model family).
 
 Result states swap the body in place: primary done (verdict + builder→reviewer
 + status line), Forge-only done (its own verdict line, noting it gates merge
@@ -266,7 +268,7 @@ npx forge install           # install into a Bitbucket workspace
 ## Tests
 
 ```bash
-npm test                    # node --test — full suite (157 tests): trailers incl.
+npm test                    # node --test — full suite (159 tests): trailers incl.
                             # explicit-family fail-closed, family enforcement,
                             # served-model verification, chunking/aggregation,
                             # JSON verdicts, gate policy + merge-check handler,

@@ -136,7 +136,7 @@ const App = () => {
 
   // Rovo compare is a pure help panel: Rovo Code Reviewer has no API to
   // invoke or read (verified), so there is nothing to call — show the steps
-  // and the model-opacity note directly. No PR comment is posted.
+  // and the model-opacity note directly.
   const showRovoInfo = () => {
     if (busyRef.current) return;
     setResult(null);
