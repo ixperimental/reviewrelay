@@ -1,7 +1,7 @@
 # JUDGE-RUNBOOK — ReviewRelay (Codegeist 2026 submission pack)
 
 > Purpose: everything a judge needs, in judge order, plus the Devpost text
-> draft (paste-ready text above; deployment status at the bottom).
+> draft (paste-ready text above).
 >
 > **Bonus eligibility: Best app with Atlassian MCP.** The verified MCP
 > path, its companion-install limitation, and verbatim responses are
@@ -182,18 +182,3 @@ works without it.
   (`https://mcp.atlassian.com/v2/mcp`) to explore linked PR/Jira context.
   That catalog is Atlassian’s, not this app’s tools, and is not required
   for any step above.
-
----
-
-## Deployment status
-
-- Production v4.25.0 deployed 2026-12-19 (dev v10.33.0); both installs
-  Up-to-date. The Forge LLM pass is disabled by default on the judge
-  install (the live pass in the demo video was recorded with it enabled
-  by the owner).
-- Live production UI smoke passed 2026-12-19 on the judge-sandbox PR
-  (v4.24.0): modal preview, fresh primary APPROVE with audit comment
-  posted, Forge placeholder run, and the Rovo help panel; merge check
-  passing. Post-deploy smoke on v4.25.0 the same day: modal render +
-  policy preview, cached primary APPROVE returned cleanly, Forge
-  placeholder run; lint clean, 160 tests passing.
