@@ -115,7 +115,7 @@ mode, and attempt count.
 |---|---|---|---|
 | 1. Cross-family review | Primary independent review by a different-family reviewer | **Gates merges** in `block` mode | Modal main button, MCP tool, or webtrigger |
 | 2. Forge LLM review | Forge-hosted Claude review (Forge catalog is Claude-only; skipped, disclosed, for Claude-family builders) | **Gates merges for non-Claude builders** — a real (non-placeholder), fresh, head-matching Forge APPROVE from its standalone record satisfies the block-mode gate under the same contract as pass 1; never stored into the primary record | Separate modal button (own record + comment, used by the gate fallback); also included in combined MCP/webtrigger runs as a scorecard section. Placeholder unless enabled via app variable — see Security Notes |
-| 3. Rovo Code Reviewer | Manual comparison help | None | **How to compare with Rovo** button — a help panel only; nothing is posted, and no API exists to invoke or read Rovo's review programmatically |
+| 3. Rovo Code Reviewer | Manual comparison help | None | **How to compare with Rovo** button - a help panel only; no API exists to invoke or read Rovo's review programmatically |
 
 **Table 2 — Ordered Reviewer Selection and Verification Policy**
 

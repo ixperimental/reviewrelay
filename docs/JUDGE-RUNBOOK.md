@@ -124,7 +124,7 @@ works without it.
    storing nothing and posting no comment. It posts its own standalone
    comment and never modifies the primary verdict record. **How to compare with Rovo** (lower on the panel) shows manual
    steps for running Rovo Code Reviewer yourself and comparing — ReviewRelay
-   cannot invoke Rovo, and no comment is posted by that button.
+   cannot invoke Rovo.
 
    **Recording note:** the submitted demo video captured the live Forge pass
    while `REVIEWRELAY_FORGE_LLM_ENABLED=true`. The production judge install
