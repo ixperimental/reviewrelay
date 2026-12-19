@@ -147,7 +147,7 @@ There is no same-model fallback candidate.
 | Bitbucket PR action | Verified — primary judge path | Modal with preview, run buttons, and policy toggle |
 | Merge check (`block` mode) | Verified — primary judge path | Requires workspace-admin enablement of custom merge checks; marking it *Required* requires the applicable Bitbucket plan |
 | `rovo:agent` (**ReviewRelay Reviewer**) | Declared in manifest; not reachable on a Bitbucket-only install | The agent does not appear in the Jira Rovo picker (workspace vs. site scope split). Actions are invocation-ready for whichever surfacing Atlassian enables first |
-| `rovo:mcp` tools | Verified only via a separate developer-managed Jira companion | The companion is **not part of this submission** and its fixed endpoint is tied to that install; judges should not expect MCP to work from a fresh install. Details: [`docs/PATH-B-JIRA-COMPANION-PLAN.md`](docs/PATH-B-JIRA-COMPANION-PLAN.md) §12 |
+| `rovo:mcp` tools | Verified only via a separate developer-managed Jira companion | The companion is **not part of this submission** and its fixed endpoint is tied to that install; judges should not expect MCP to work from a fresh install. Verbatim verification responses: [`examples/MCP-VERIFICATION.md`](examples/MCP-VERIFICATION.md) |
 
 ### Rovo agent (`rovo:agent`, Best Agents bonus path)
 

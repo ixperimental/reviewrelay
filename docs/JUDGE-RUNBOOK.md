@@ -1,8 +1,7 @@
 # JUDGE-RUNBOOK — ReviewRelay (Codegeist 2026 submission pack)
 
 > Purpose: everything a judge needs, in judge order, plus the Devpost text
-> draft. Internal owner checklist is at the bottom — do not paste that part
-> into Devpost.
+> draft (paste-ready text above; deployment status at the bottom).
 >
 > **Bonus targeting (primary: Best app with Atlassian MCP).** The manifest
 > declares `rovo:mcp` + three Forge actions (`get-pr-context`,
@@ -189,56 +188,11 @@ works without it.
 
 ---
 
-## Owner pre-submission / pre-judging checklist (internal)
+## Deployment status
 
-- [x] Deploy final code + live smokes (2026-12-15): dev v10.10.0 /
-      prod v4.9.0 — modal render, policy toggle, primary + separate Forge
-      placeholder runs, fresh review cycles (REQUEST_CHANGES → fix →
-      stale-blocked → APPROVE → check passed; refusal on PR #7). Judge-
-      sandbox prod install upgraded through the v4 line (CLI-verified
-      Up-to-date). Remaining: fresh-account install test (next item).
-- [x] Deploy code-review hardening (2026-12-17): dev v10.13.0 / prod
-      v4.10.0 — CR #2–#10 fixes (network/body fallthrough, strict policy
-      modes + canonical UUID writes + modal `prId` regression, commit
-      pagination fail-closed, per-head attempt caps + review lease, validated
-      inline anchors, unknown webtrigger action 400, header precedence).
-      Live dev webtrigger smoke: invalid policy 400, warn↔block toggle under
-      canonical repo UUID, X-token precedence 200, live fresh run-review
-      APPROVE (Nemotron fallback, placeholder Forge pass) + cached rerun;
-      prod deploy ✔ and installs Up-to-date. CR #1 (run authorization) was
-      addressed in the 2026-12-18 batch: modal Run buttons require
-      repo write/admin (verified as the invoking user) and the MCP
-      `request-cross-review` action applies the same check — deployment
-      of that batch is tracked in TODO.md (P0).
-- [x] Deploy submission build (2026-12-18): production v4.24.0, installed
-      on `reviewrelay-judge-sandbox` (Forge CLI reports Up-to-date). The
-      Forge LLM pass remains disabled by default; the live Forge pass in the
-      submission video was recorded while the setting was enabled. The
-      end-to-end UI smoke remains pending because browser access was
-      unavailable during this deployment.
-- [ ] Fresh-workspace judge test with the script above, from a clean
-      Atlassian account; record date / account / prod version / result.
-      (Prior prod-v2.1.0 pass on reviewrelay-judge-sandbox predates this build.)
-- [x] Final functionality take recorded + assembled. **Submission video:
-      `examples/rr-demo-voiced-v3-tight.mp4`** (3:04, AI narration; segments:
-      Rovo compare panel → live Forge pass (catches the bug) → unknown-builder
-      refusal → cross-family REQUEST_CHANGES + audit comment → merge blocked
-      → re-run at the fixed head → APPROVE → check flips green). Silent
-      master: `examples/rr-silent-master-v3.mp4`. Script:
-      `examples/DEMO-SCRIPT.md`. Rovo-agent beat **dropped** — verified
-      2026-12-15 the agent does not surface in the Rovo picker on this
-      Bitbucket-only install. Remaining: public YouTube upload only
-      (voiceover done; no copyrighted music).
-- [ ] Before the Jan 5 judging window: verify prod provider keys in Forge
-      app variables (rotate/add paid keys if any `:free` alias died),
-      run one live end-to-end review, then leave the app untouched.
-- [ ] Restore the strict OpenRouter ZDR privacy setting **after judging
-      ends (Feb 3)** — restoring it in December can re-block `:free`
-      endpoints during the judging window.
-- [ ] Devpost form: category Software Teams; claim Best Agents and Best app
-       with Atlassian MCP; paste the text above;
-      confirm install link + public video link resolve logged-out.
-      **Devpost deadline: Dec 22, 2026, 12:00 PM PST** (owner target Dec 20
-      for margin); judging Jan 5 – Feb 3; public YouTube demo must be
-      under 5 minutes (tight cut is 3:04 ✓); a project may win at most one
-      bonus prize (both are claimed for eligibility).
+- Production v4.24.0 deployed 2026-12-18; judge-sandbox install Up-to-date.
+  The Forge LLM pass is disabled by default on the judge install (the live
+  pass in the demo video was recorded with it enabled by the owner).
+- Live production UI smoke passed 2026-12-19 on the judge-sandbox PR:
+  modal preview, fresh primary APPROVE with audit comment posted, Forge
+  placeholder run, and the Rovo help panel; merge check passing.

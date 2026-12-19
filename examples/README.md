@@ -23,6 +23,13 @@ requires site-admin enablement per workspace; see the availability table in
 The live verification record — verbatim tool responses from the VS Code
 Copilot session (2026-12-17/18): [`MCP-VERIFICATION.md`](MCP-VERIFICATION.md).
 
+## Demo PR helpers — `demo-pr.ps1` / `demo-fix.ps1`
+
+PowerShell helpers to recreate the demo scenario in any Bitbucket repo:
+`demo-pr.ps1 -RepoUrl <repo>` pushes a trailer-stamped buggy commit on
+`demo/cross-review`; after the first REQUEST_CHANGES verdict, `demo-fix.ps1`
+pushes the fix commit (same `Built-by:` trailer) for re-review.
+
 ## Bitbucket Pipelines auto-trigger — `bitbucket-pipelines.yml`
 
 Copy `bitbucket-pipelines.yml` to the root of a target repo (e.g. the demo repo
