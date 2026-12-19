@@ -86,21 +86,37 @@ Forge app (Node.js runtime) installed on Bitbucket Cloud with:
 
 ### Judge test script (10 minutes)
 
-Prereqs: a Bitbucket Cloud workspace where you can install apps and enable
-custom merge checks. Premium is required only to mark the merge check
-*Required* (repo-level check creation itself is free); the review flow
-works without it.
+Prereqs: a Bitbucket Cloud workspace where you are an admin (the installer
+must be a workspace admin, and running a review requires write or admin
+permission on the repo), where you can enable custom merge checks. Premium
+is required only to mark the merge check *Required* (repo-level check
+creation itself is free); the review flow works without it. No API keys or
+other configuration are needed.
 
-1. Install ReviewRelay from the install link on this page.
+Installation link: https://is.gd/V8r1RH (short mirror of the signed
+installation link in the Devpost submission text — both open the same
+Atlassian install screen).
+
+1. Install ReviewRelay from the installation link above.
 2. (Optional, for the blocking demo) Workspace settings -> enable
    **Custom merge checks**; on the test repo add **Cross-family review**
    as a required check (Premium) — otherwise skip to step 4.
 3. Create a branch with one small change and a deliberate bug, commit with
-   trailer `Built-by: codestral-latest (Mistral Vibe)`, open a PR.
+   trailer `Built-by: codestral-latest (Mistral Vibe)`, open a PR. A
+   reliable choice is this off-by-one in a new `calc.js`:
+
+   ```js
+   export function add(a, b) {
+     return a + b + 1;
+   }
+   ```
 4. PR page -> `...` menu -> **Request cross-family review**. Expect:
-   one-line preview (builder -> suggested cross-family reviewer · BLOCK),
-   then a REQUEST_CHANGES comment with the actual reviewer model + request
-   ID recorded. The separate blue **Run Forge LLM review** button below
+   one-line preview (builder -> Reviewer (first choice) · BLOCK (merge
+   blocked)), then a REQUEST_CHANGES comment — including an inline finding
+   on the buggy line — with the model that actually served + request ID
+   recorded. The served model may differ from the first choice if that
+   candidate is unavailable; it is always a different family than Mistral
+   for this trailer. The separate blue **Run Forge LLM review** button below
    the main Run executes the separate Forge pass (real calls only when
    enabled via the `REVIEWRELAY_FORGE_LLM_ENABLED` app variable in the
    deployed app; otherwise a disclosed placeholder verdict):
@@ -116,8 +132,12 @@ works without it.
    while `REVIEWRELAY_FORGE_LLM_ENABLED=true`. The production judge install
    keeps this setting unset (disabled by default), so that button returns a
    disclosed placeholder unless the owner explicitly enables the pass.
-5. Fix the bug, push (same trailer). Expect: merge blocked — the stored
-   verdict is bound to the old head SHA.
+5. Fix the bug, push (same trailer). If you completed step 2, expect:
+   merge blocked — the stored verdict is bound to the old head SHA. (If you
+   skipped step 2, the check panel instead shows Cross-family review not
+   passed.) Optional policy check (admin): in the modal, click
+   **Warn only** — merges are no longer blocked by ReviewRelay — then click
+   **Block merges** to restore the gate.
 6. Re-request the review (main Run button) at the new head. Expect
    APPROVE; the merge check passes (rerun it if the panel is stale).
 7. Refusal check (30s): commit with `Built-by: banana-7` (no family
