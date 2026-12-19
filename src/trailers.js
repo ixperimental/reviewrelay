@@ -29,6 +29,8 @@ const FAMILY_PATTERNS = [
   [/nova/i, 'amazon-nova'],
   [/sonar/i, 'perplexity-sonar'],
   [/palmyra/i, 'writer-palmyra'],
+  [/minimax/i, 'minimax'],
+  [/granite/i, 'ibm-granite'],
 ];
 
 /**
@@ -78,6 +80,9 @@ const FAMILY_ALIASES = {
   perplexity: 'perplexity-sonar',
   palmyra: 'writer-palmyra',
   writer: 'writer-palmyra',
+  minimax: 'minimax',
+  granite: 'ibm-granite',
+  ibm: 'ibm-granite',
 };
 
 /** Normalize a declared family string: lowercase, spaces/underscores -> hyphens, then canonicalise known aliases. */

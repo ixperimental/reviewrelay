@@ -145,11 +145,16 @@ test('additional OpenRouter families pattern-match (Gemini, Nova, Sonar, Palmyra
   assert.equal(modelFamily('amazon/nova-lite-v1'), 'amazon-nova');
   assert.equal(modelFamily('perplexity/sonar-pro'), 'perplexity-sonar');
   assert.equal(modelFamily('writer/palmyra-x5'), 'writer-palmyra');
+  assert.equal(modelFamily('minimax/minimax-m2'), 'minimax');
+  assert.equal(modelFamily('ibm-granite/granite-4.0-h-micro'), 'ibm-granite');
+  assert.equal(modelFamily('ibm-granite/granite-3.3-70b-instruct'), 'ibm-granite');
   // Explicit declarations canonicalise onto the same IDs.
   assert.equal(modelFamily('acme-1 (family: gemini)'), 'google-gemini');
   assert.equal(modelFamily('acme-1 (family: nova)'), 'amazon-nova');
   assert.equal(modelFamily('acme-1 (family: sonar)'), 'perplexity-sonar');
   assert.equal(modelFamily('acme-1 (family: palmyra)'), 'writer-palmyra');
+  assert.equal(modelFamily('acme-1 (family: minimax)'), 'minimax');
+  assert.equal(modelFamily('acme-1 (family: granite)'), 'ibm-granite');
   assert.equal(modelFamily('acme-1 (family: google-gemini)'), 'google-gemini');
   // A Gemini builder is cross-family vs the Gemma reviewer candidate and
   // vice versa (distinct canonical IDs, neither filters the other out).
